@@ -1,0 +1,7 @@
+node_modules/
+dist/
+dist-pages/
+runtime/
+playwright-report/
+test-results/
+*.log
