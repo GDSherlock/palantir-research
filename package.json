@@ -15,21 +15,22 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@fastify/static": "^8.2.0",
+    "@xyflow/react": "^12.12.1",
+    "fastify": "^5.5.0",
+    "lucide-react": "^0.545.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "lucide-react": "^0.545.0",
-    "fastify": "^5.5.0",
-    "@fastify/static": "^8.2.0",
-    "zod": "^4.1.0",
-    "tsx": "^4.20.0"
+    "tsx": "^4.20.0",
+    "zod": "^4.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.55.0",
     "@types/node": "^22.16.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "prettier": "^3.6.2",
     "typescript": "~5.9.2",
-    "vite": "^7.1.0",
-    "@playwright/test": "^1.55.0",
-    "prettier": "^3.6.2"
+    "vite": "^7.1.0"
   }
 }

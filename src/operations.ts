@@ -1,3 +1,4 @@
+import { label as company } from './domain'
 import { actors, measures, orgs, simulate, type Case, type State, type Scenario } from './domain'
 export type Assignment = {
   id: string
@@ -54,7 +55,7 @@ export type Board = {
   backup?: number
 }
 export const profit = '提升盈利质量',
-  delivery = '重点客户交付保障',
+  delivery = '重点客户承保保障',
   efficiency = '提高预测报送效率'
 export const meetings = ['月度经营分析会', '专题协调会', '季度战略会']
 export const todayPlus = (date: string, n: number) =>
@@ -64,13 +65,13 @@ export function initialBoard(): Board {
     entries: {},
     directions: [
       { name: profit, goal: '集团年度利润达到 32 亿元', owner: '林岚', due: '2026-12-31' },
-      { name: delivery, goal: '重点订单准时交付率 ≥ 98%', owner: '许宁', due: '2026-09-30' },
+      { name: delivery, goal: '重点保单按时签发率 ≥ 98%', owner: '许宁', due: '2026-09-30' },
       { name: efficiency, goal: '4 家单位全部完成报送核验', owner: '林岚', due: '2026-07-02' },
     ],
     jobs: [
       ...orgs.map((org, i) => ({
         id: 'report-' + org,
-        title: org + ' 公司 · 7 月滚动预测报送',
+        title: company(org) + ' · 7 月滚动预测报送',
         org,
         owner: actors[org][0],
         due: '2026-07-02',
@@ -82,13 +83,13 @@ export function initialBoard(): Board {
       })),
       {
         id: 'delivery',
-        title: '梳理重点客户订单交期',
+        title: '梳理重点客户保单签发时间',
         org: 'A',
         owner: '许宁',
         due: '2026-07-01',
         source: '会议决议',
         status: '进行中',
-        detail: '提交预计延误订单清单和备选物流排程。',
+        detail: '提交预计延误保单清单和备选核保排程。',
         strategy: delivery,
         topic: 'initial',
       },
@@ -96,23 +97,23 @@ export function initialBoard(): Board {
     topics: [
       {
         id: 'supply',
-        title: '是否为重点客户预留运输资源？',
+        title: '是否为重点客户预留核保资源？',
         meeting: meetings[1],
         kind: '协调',
         strategy: delivery,
         date: '2026-07-01',
-        detail: '6 月重点订单 100 单中 96 单准时交付，低于 98% 目标。请确定优先保障范围、负责人和复查节点。',
+        detail: '6 月重点保单 100 单中 96 单按时签发，低于 98% 目标。请确定优先保障范围、负责人和复查节点。',
       },
       {
         id: 'initial',
-        title: '建立重点订单保障清单',
+        title: '建立重点保单保障清单',
         meeting: meetings[2],
         kind: '决策',
         strategy: delivery,
         date: '2026-06-20',
         decided: '2026-06-20',
         detail: '重点客户要求交付保障。',
-        reason: '先由 A 公司试点，按月核对实际交付。',
+        reason: '先由 寿险试点，按月核对实际交付。',
         owner: 'A',
         review: '2026-07-01',
         result: '批准执行',
@@ -131,7 +132,7 @@ export function assignments(s: State) {
     if (c.inquiry)
       jobs.push({
         id: c.id,
-        title: c.org + ' 公司 · ' + c.title + '核查',
+        title: company(c.org) + ' · ' + c.title + '核查',
         org: c.org,
         owner: actors[c.org][0],
         due: c.inquiry.due,

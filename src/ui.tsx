@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, type ReactNode } from 're
 import { ArrowDown, ArrowUp, ArrowRight, X, ChevronRight } from 'lucide-react'
 import {
   type Case,
+  openingEquity,
   type State,
   type Key,
   fmt,
@@ -17,6 +18,7 @@ import {
   ver,
 } from './domain'
 export type Modal =
+  | 'report'
   | 'guide'
   | 'role'
   | 'settings'
@@ -309,14 +311,15 @@ export function Analysis() {
               <td>{ver(i ? v : base)}</td>
               <td>{pct(x.p, x.r)}</td>
               <td>{(x.r / s.assets[o]).toFixed(3)}</td>
-              <td>2.00</td>
-              <td>{pct(x.p, s.assets[o] / 2)}</td>
+              <td>{(s.assets[o] / openingEquity(s, o)).toFixed(2)}</td>
+              <td>{pct(x.p, openingEquity(s, o))}</td>
             </tr>
           ))}
         </tbody>
       </table>
       <small>
-        平均资产 {fmt(s.assets[o])} · 平均权益 {fmt(s.assets[o] / 2)} · ROE = 净利率 × 资产周转率 × 权益乘数
+        期初资产 {fmt(s.assets[o])} · 期初权益 {fmt(openingEquity(s, o))} · ROE = 净利率 × 资产周转率 ×
+        权益乘数
       </small>
       <History o={o} k={k} />
       {c && (

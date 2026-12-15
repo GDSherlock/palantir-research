@@ -1,6 +1,7 @@
 import { initialBoard } from '../src/operations'
 import {
   actors,
+  openingEquity,
   book,
   bridge,
   describe,
@@ -12,6 +13,7 @@ import {
   pct,
   row,
   sum,
+  stressCases,
   weights,
   type Case,
   type State,
@@ -74,6 +76,11 @@ export function seed(preset = 1, pre = false): State {
   if (preset === 6) draft.C = row(420000, 291000, 57000)
   if (preset === 7) draft.A = six.A
   if (preset === 8) draft.B = row(700000, 491800, 89200)
+  const stress = stressCases[preset - 11]
+  if (stress) {
+    const a = five[stress.org]
+    draft[stress.org] = row(a.r + stress.r, a.c + stress.c, a.e + stress.e)
+  }
   const actual: State['actual'] = {}
   for (const o of orgs) {
     const last = months(fy25[o], weights, true)
@@ -92,11 +99,11 @@ export function seed(preset = 1, pre = false): State {
     prior: fy25,
     budget,
     targets: { A: 86000, B: 126000, C: 66000, D: 42000, 集团: 320000 },
-    assets: { A: 400000, B: 600000, C: 300000, D: 250000, 集团: 1550000 },
+    assets: { A: 400000, B: 600000, C: 6000000, D: 250000, 集团: 7250000 },
     cases: [],
     draft: book(draft),
     claim: [1, 5, 6, 7].includes(preset),
-    quality: preset === 5 ? 'D 公司 · 营业成本缺失，V06 已隔离。请由 D 公司补填。' : '',
+    quality: preset === 5 ? '其他业务及调整 · 营业成本缺失，V06 已隔离。请由 其他业务及调整补填。' : '',
     custom: false,
     scan: '待提交 V06',
     rules: {
@@ -171,8 +178,11 @@ export function scan(s: State) {
       signals.push('R6 收入增加 ' + fmt(b.r - a.r) + '，利润下降 ' + fmt(-d))
     if (Math.abs(d) >= 3000 && Math.abs(d) * 2 >= total)
       signals.push(
-        'R7 同向贡献占比 ' + pct(Math.abs(d), total) + (Math.abs(gd) * 100 <= base.集团.p ? ' · 总量掩盖' : ''),
+        'R7 同向贡献占比 ' +
+          pct(Math.abs(d), total) +
+          (Math.abs(gd) * 100 <= base.集团.p ? ' · 总量掩盖' : ''),
       )
+    const stress = stressCases[s.preset - 11]
     const claim = org === 'A' && s.claim
     if (claim && a.c !== b.c) signals.push('R8 成本持平声明与数据不符，差额 ' + fmt(b.c - a.c, true))
     const [cr, er] = deviations(s, org)
@@ -214,20 +224,25 @@ export function scan(s: State) {
       share: pct(Math.abs(d), total),
       at: s.date,
       title:
-        type === '线索'
-          ? '成本与费用抵消'
-          : type === '统计'
-            ? '月度成本率偏高'
-            : d < 0
-              ? '利润预测下调'
-              : d > 0
-                ? '利润预测上调'
-                : '经营说明待核实',
-      explanation: claim
-        ? 'EX-01 · 财务说明称本版营业成本与上版持平'
-        : org === 'C'
-          ? 'EX-C · 可能有新增订单，交付明细待核实'
-          : '尚未提供业务说明',
+        stress?.org === org
+          ? stress.name
+          : type === '线索'
+            ? '成本与费用抵消'
+            : type === '统计'
+              ? '月度成本率偏高'
+              : d < 0
+                ? '利润预测下调'
+                : d > 0
+                  ? '利润预测上调'
+                  : '经营说明待核实',
+      explanation:
+        stress?.org === org
+          ? '模拟假设 · ' + stress.name + '，需核对业务依据'
+          : claim
+            ? 'EX-01 · 财务说明称本版营业成本与上版持平'
+            : org === 'C'
+              ? 'EX-C · 可能有新增贷款，放款明细待核实'
+              : '尚未提供业务说明',
       status: 'review',
       insights: [],
       history: [s.date + ' · V06 发布，归并 ' + signals.length + ' 条信号'],
@@ -297,27 +312,29 @@ export function investigate(s: State, c: Case, feedback?: ResponseData) {
         pct(b.p, b.r) +
         '，周转率 ' +
         (b.r / s.assets[o]).toFixed(3) +
-        '，权益乘数 2，ROE ' +
-        pct(b.p, s.assets[o] / 2),
+        '，权益乘数 ' +
+        (s.assets[o] / openingEquity(s, o)).toFixed(2) +
+        '，ROE ' +
+        pct(b.p, openingEquity(s, o)),
     )
   tool('rank_contributors', '集团 · V05 → V06', () =>
     orgs
       .map((x) => ({ x, n: s.versions[5][x].p - s.versions[4][x].p }))
       .sort((a, b) => a.n - b.n)
-      .map((x) => x.x + ' ' + fmt(x.n, true))
+      .map((x) => label(x.x) + ' ' + fmt(x.n, true))
       .join(' / '),
   )
   tool(
     'calculate_group_impact',
     '集团 · V05 → V06',
-    () => '集团净变动 ' + fmt(c.groupChange!, true) + '，' + o + ' 同向占比 ' + c.share,
+    () => '集团净变动 ' + fmt(c.groupChange!, true) + '，' + label(o) + ' 同向占比 ' + c.share,
   )
-  if (c.type === '统计') tool('robust_cost_rate', 'B · 2026.06 月实际', () => c.signals.join('，'))
+  if (c.type === '统计') tool('robust_cost_rate', '产险 · 2026.06 月实际', () => c.signals.join('，'))
   tool('retrieve_historical_cases', label(o) + ' · 已关闭', () =>
     o === 'A'
-      ? 'HIST-01 · FY25 运输费偏高，曾核对运价并合单。仅供核查。'
+      ? 'HIST-01 · FY25 赔付偏高，曾复核医疗账单。仅供核查。'
       : o === 'C'
-        ? 'HIST-02 · FY25 合同组合改善，曾核实交付量。'
+        ? 'HIST-02 · FY25 贷款组合改善，曾核实放款量。'
         : '无同类历史事项',
   )
   tool('retrieve_business_explanations', scope, () =>
@@ -365,16 +382,19 @@ export function investigate(s: State, c: Case, feedback?: ResponseData) {
         fmt(feeDiff, true) +
         ' 的明细，并核对对应单据及收入变化。'
   } else
-    question =
-      c.type === '机会'
-        ? '请核对订单交付明细和本期改善的可持续性。'
-        : c.type === '统计'
-          ? '请核实 6 月实际采购成本和结算时点。'
-          : '请核实营业成本变化 ' +
-            fmt(b.c - a.c, true) +
-            ' 的用料、价差和运费明细，并说明期间费用变化 ' +
-            fmt(b.e - a.e, true) +
-            ' 的合同依据。'
+    question = c.id.startsWith('REPORT-')
+      ? '请核对登记指标和业务依据。' + c.explanation
+      : o === 'C'
+        ? '请核对贷款投放、存款利息和减值明细。'
+        : c.type === '机会'
+          ? '请核对贷款投放明细和本期改善的可持续性。'
+          : c.type === '统计'
+            ? '请核实 6 月实际控费成本和结算时点。'
+            : '请核实营业成本变化 ' +
+              fmt(b.c - a.c, true) +
+              ' 的保单规模、案均赔款和出险率明细，并说明期间费用变化 ' +
+              fmt(b.e - a.e, true) +
+              ' 的合同依据。'
   if (question) tool('generate_investigation_task', label(o) + ' · 草拟未发送', () => question)
   const summary =
     c.type === '统计' ? c.signals[0] : '年度利润 ' + delta + '。' + bridgeText.split('。')[0] + '。'

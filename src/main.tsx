@@ -1,3 +1,5 @@
+import { CompanyMenu, Operating } from './Operating'
+import { initialScope, flatten, report, actualCount, timeLabel } from './report'
 import { requestDemo } from './demo-api'
 import { useState, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -50,6 +52,7 @@ const routes = [
   'today',
   'strategy',
   'agents',
+  'operating',
 ]
 function route() {
   const parts = location.hash.slice(1).split('/')
@@ -60,6 +63,10 @@ function route() {
   }
 }
 function App() {
+  const [hover, setHover]=useState(false)
+  const leaveTimer=useRef<number>(0)
+  useEffect(()=>()=>clearTimeout(leaveTimer.current),[])
+  const [scope, change] = useState(initialScope)
   const [state, S] = useState<State>(),
     ref = useRef<State | null>(null),
     [busy, B] = useState(false),
@@ -92,6 +99,7 @@ function App() {
   }
   function go(page: number, id?: string, org?: string) {
     const o = org ?? ref.current?.cases.find((x) => x.id === id)?.org ?? '集团'
+    if (page === 10) change((prev) => ({ ...prev, line: id ?? prev.line }))
     const hash = '#' + routes[page] + '/' + (id || '') + '/' + o
     if (decodeURI(location.hash) !== hash) history.pushState(null, '', hash)
     L({ page, id, org: o })
@@ -110,7 +118,14 @@ function App() {
     window.addEventListener('popstate', pop)
     requestDemo('/api/state')
       .then((r) => r.json())
-      .then(set)
+      .then((s) => {
+        set(s)
+        change({
+          ...initialScope,
+          version: s.versions.length,
+          month: actualCount(s, member(s.role) ? s.role : '集团'),
+        })
+      })
       .catch(() => T('服务暂不可用，请刷新重试'))
     return () => window.removeEventListener('popstate', pop)
   }, [])
@@ -133,7 +148,13 @@ function App() {
         }
         return null
       }
-      if (cmd !== 'preview') set(result)
+      if (['scene', 'restore', 'load', 'role', 'publish', 'advance'].includes(cmd))
+        change({
+          ...initialScope,
+          version: result.versions.length,
+          month: actualCount(result, result.role === 'plan' || result.role === 'ceo' ? '集团' : result.role),
+        })
+      if (cmd !== 'preview' && cmd!=='discovery.preview') set(result)
       if (['scene', 'restore', 'role'].includes(cmd)) T('')
       if (success) toast(success)
       return result
@@ -175,6 +196,11 @@ function App() {
   function focus(org: string, metric: Key, v = version, b = base) {
     F({ org, metric, version: v, base: b })
   }
+  const q = { ...scope, version: Math.min(n, scope.version), month: Math.min(actualCount(s, o), scope.month) }
+  if (page === 10) {
+    const data = report(s, o, q)
+    if (!flatten(data.tabs[q.tab]).some((x) => x.id === q.line)) q.line = data.tabs[q.tab][0].id
+  }
   const titles = [
     '集团经营驾驶舱',
     '经营预测表',
@@ -186,6 +212,7 @@ function App() {
     '今日经营',
     '会议与战略',
     'Agent 配置',
+    '经营 / ' + label(o),
   ]
   return (
     <Context.Provider
@@ -209,14 +236,18 @@ function App() {
         switchTo,
       }}
     >
-      <div className={'rail ' + (menu ? 'expanded' : '')}>
+      <div className={'rail ' + (menu||hover ? 'expanded' : '')}
+        onPointerEnter={e=>{if(e.pointerType==='mouse'&&matchMedia('(hover:hover) and (min-width: 901px)').matches){clearTimeout(leaveTimer.current);setHover(true)}}}
+        onPointerLeave={()=>{leaveTimer.current=window.setTimeout(()=>setHover(false),200)}}
+        onKeyDown={e=>{if(e.key==='Escape'){M(false);setHover(false)}}}>
         <button title="展开导航" onClick={() => M(!menu)}>
           <PanelLeft />
           <span>收起导航</span>
         </button>
-        {[7, 2, 5, 6, 0, 1, 3, 4]
+        {[7, 10, 2, 5, 6, 0, 1, 3, 4]
           .filter((i) => !restricted || ![0, 3, 6].includes(i))
           .map((i) => {
+            if (i === 10) return <CompanyMenu key={i} />
             const Icon = [
               ChartColumn,
               Table2,
@@ -345,8 +376,11 @@ function App() {
                 <h1>{titles[page]}</h1>
                 <div className="subtitle">
                   <Building2 size={19} />
-                  {label(page === 1 || restricted ? o : '集团')} <span>/</span> 2026 年度 <span>/</span>{' '}
-                  {page < 5 ? (
+                  {label(page === 1 || page === 10 || restricted ? o : '集团')} <span>/</span> 2026 年度{' '}
+                  <span>/</span>{' '}
+                  {page === 10 ? (
+                    timeLabel(q) + ' · 模拟数据'
+                  ) : page < 5 ? (
                     <>
                       {ver(version)} · {version}月预测 <span>/</span> 单位：亿元
                     </>
@@ -384,7 +418,9 @@ function App() {
               </div>
             </div>
           )}
-          {page === 9 ? (
+          {page === 10 ? (
+            <Operating key={o} q={q} change={change} />
+          ) : page === 9 ? (
             <Agents selected={loc.id} />
           ) : page === 7 ? (
             <Home />
@@ -404,7 +440,12 @@ function App() {
             <Work />
           )}
         </main>
-        <Chat key={'chat-' + s.run + role} visible={chatOpen} collapse={() => setChatOpen(false)} />
+        <Chat
+          reportScope={page === 10 ? q : undefined}
+          key={'chat-' + s.run + role}
+          visible={chatOpen}
+          collapse={() => setChatOpen(false)}
+        />
       </div>
       {modal === 'guide' ? (
         <Guide />

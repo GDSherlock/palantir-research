@@ -63,7 +63,7 @@ export function Evidence({
       </div>
       <div className="pad soft">
         <b>
-          {['订单明细', '采购报价', '物流单', '服务合同'][index]} · {ref}　
+          {['保单明细', '医疗结算单', '理赔单', '服务合同'][index]} · {ref}　
           {response.refs.includes(ref) ? '已关联' : '缺少凭据'}
         </b>
         <p>

@@ -24,7 +24,7 @@ export const catalog = {
     question: '今天该催办哪些任务？',
     tools: [
       ['queue', '待办优先排序', '任务台账'],
-      ['delay', '采购延期测算', '措施方案'],
+      ['delay', '控费延期测算', '措施方案'],
     ],
   },
   strategy: {

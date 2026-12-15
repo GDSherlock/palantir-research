@@ -1,3 +1,4 @@
+import { label as company } from './domain'
 import { useState } from 'react'
 import { Bell, ClipboardList, Plus, CalendarDays, List, Columns3, Mail, History } from 'lucide-react'
 import { actors, fmt, member, orgs } from './domain'
@@ -22,7 +23,7 @@ export function Company({ org, set }: { org: string; set: (v: string) => void })
       <select value={org} onChange={(e) => set(e.target.value)}>
         {orgs.map((o) => (
           <option key={o} value={o}>
-            {o} 公司 · {actors[o][0]}
+            {company(o)} · {actors[o][0]}
           </option>
         ))}
       </select>
@@ -68,8 +69,8 @@ function JobDetail({ j, show }: { j: Assignment; show: (id: string) => void }) {
     [note, N] = useState(''),
     [date, D] = useState(todayPlus(due(s, j) > s.date ? due(s, j) : s.date, 3)),
     [org, O] = useState(j.org),
-    [owner, W] = useState('物流协调岗'),
-    [title, T] = useState('确认合并运输排程')
+    [owner, W] = useState('理赔协调岗'),
+    [title, T] = useState('确认赔案复核排程')
   const child = s.board.jobs.find((x) => x.id === e.child),
     open = !finished(j) && !pending(j) && j.status !== '待分派',
     caseTask = j.source === '改善措施',
@@ -103,7 +104,7 @@ function JobDetail({ j, show }: { j: Assignment; show: (id: string) => void }) {
         </div>
         <div className="bar wrap">
           <b>
-            {j.org} 公司 · {j.owner}
+            {company(j.org)} · {j.owner}
           </b>
           <Tag tone={e.blocked ? 'danger' : ''}>{e.blocked ? '受阻' : j.status}</Tag>
         </div>
@@ -119,7 +120,7 @@ function JobDetail({ j, show }: { j: Assignment; show: (id: string) => void }) {
               {r.active ? '当前延期风险' : '延期测算'} · {r.diff} 万元
             </h3>
             <p>
-              采购由 {r.month} 月推迟一个月，{mine ? '本公司' : '集团'}情景利润由 {fmt(r.value)} 降至{' '}
+              控费由 {r.month} 月推迟一个月，{mine ? '本公司' : '集团'}情景利润由 {fmt(r.value)} 降至{' '}
               {fmt(r.risk)} 亿元。已扣除重叠变化。
             </p>
           </div>
@@ -148,12 +149,12 @@ function JobDetail({ j, show }: { j: Assignment; show: (id: string) => void }) {
             !e.extension &&
             !caseTask &&
             !inquiry &&
-            action('feedback', '提交成果', j.parent ? '已确认运输窗口，按原排程执行。' : '')}
+            action('feedback', '提交成果', j.parent ? '已确认复核窗口，按原排程执行。' : '')}
           {open &&
             mine &&
             !j.parent &&
             !e.blocked &&
-            action('block', '报告受阻', j.id === r?.id ? '供应商议价完成，等待物流确认合并运输排程。' : '')}
+            action('block', '报告受阻', j.id === r?.id ? '医疗费用审核完成，等待理赔确认赔案复核排程。' : '')}
           {open && mine && !e.extension && action('delay', '申请延期')}
           {mine &&
             e.blocked &&
@@ -169,7 +170,7 @@ function JobDetail({ j, show }: { j: Assignment; show: (id: string) => void }) {
           )}
           {plan && pending(j) && !caseTask && action('review', '核验交付物', '材料已核对。')}
           {!mine && open && (
-            <Handoff role={j.org} page={5} id={j.id} text={'切换至 ' + j.org + ' 公司反馈'} />
+            <Handoff role={j.org} page={5} id={j.id} text={'切换至 ' + company(j.org) + '反馈'} />
           )}
           {!plan && !finished(j) && <Handoff role="plan" page={5} id={j.id} text="切换至企划督办" />}
         </div>
@@ -255,7 +256,7 @@ export default function Supervision({ id }: { id?: string }) {
   const display = (j: Assignment) => (s.board.entries[j.id]?.blocked ? '受阻' : j.status)
   const items = jobs.filter(
     (j) =>
-      [j.title, j.owner, j.strategy, j.org + ' 公司', j.source].join(' ').includes(query) &&
+      [j.title, j.owner, j.strategy, company(j.org), j.source].join(' ').includes(query) &&
       (!source || source === j.source) &&
       [
         true,

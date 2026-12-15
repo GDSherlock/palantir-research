@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { analyze, evaluating, questionSchema, settingsSchema, stream } from '../server/agents'
 import { seed } from '../server/investigate'
-import { execute, preview, project } from '../server/service'
+import { initial, operateDiscovery, planSchema,runPlan } from '../server/discovery'
+import { preview, project } from '../server/service'
 import { defaults, type Settings } from './agents'
 import { actors, type State } from './domain'
 
@@ -13,7 +14,7 @@ type Demo = {
   settings: { version: number; config: Settings }
 }
 
-const storageKey = 'palantir-research:demo:v1'
+const storageKey = 'palantir-research:demo:v2'
 let demo: Demo
 try {
   const saved = sessionStorage.getItem(storageKey)
@@ -40,6 +41,7 @@ const command = z.object({
 export async function request(path: string, options?: RequestInit) {
   demo ??= { role: 'ceo', state: seed(), settings: { version: 1, config: defaults() } }
   const { state, role, settings } = demo
+  if(!state.discovery){initial(state,settings.config);save(demo)}
   const editor = role === 'ceo' || role === 'plan'
   if (path === '/api/state') return Response.json(project(state, role))
   if (path === '/api/agents' && options?.method !== 'POST')
@@ -82,13 +84,18 @@ export async function request(path: string, options?: RequestInit) {
       save({ ...demo, role: data.role })
       return Response.json(project(state, data.role))
     }
+    if(cmd==='discovery.preview'){
+      if(!editor)throw Error('当前身份无配置权限')
+      const run=runPlan(state,planSchema.parse(data.plan),settings.config,'草稿试运行',state.discovery!.version,typeof data.stop==='string'?data.stop:undefined)
+      return Response.json(run)
+    }
     if (cmd === 'preview' && role === 'plan') return Response.json({ results: preview(state, data.rules) })
     if (key === demo.lastKey) return Response.json(project(state, role))
     if (rev !== state.rev) return failure(409, '版本已更新，请刷新后核对')
     const updated =
       cmd === 'restore' && state.board.backup !== undefined && demo.original
         ? structuredClone(demo.original)
-        : execute(structuredClone(state), role, cmd, data)
+        : operateDiscovery(structuredClone(state), role, cmd, data,settings.config)
     updated.rev = rev + 1
     const original = updated.board.backup === undefined ? undefined : (demo.original ?? state)
     save({ ...demo, state: updated, original, lastKey: key })

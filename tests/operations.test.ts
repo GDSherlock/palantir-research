@@ -23,7 +23,7 @@ test('条件审批冻结方案，确认分派之前不允许执行，恢复后�
   assert.equal(s.versions[5].集团.p, 292000)
 })
 test('阻塞不能越过前置验收，升级不重复建单，延期保留原始基准', () => {
-  const s = execute(seed(), 'ceo', 'scene', { scene: '采购受阻' })
+  const s = execute(seed(), 'ceo', 'scene', { scene: '控费受阻' })
   const c = s.cases[0],
     id = taskId(c, 1),
     action = (role: string, cmd: string, d = {}) =>
@@ -36,7 +36,7 @@ test('阻塞不能越过前置验收，升级不重复建单，延期保留原�
   const t = s.board.topics[0]
   action('ceo', 'resolve', { id: t.id, result: '批准执行', org: 'A', date: '2026-09-30' })
   action('plan', 'dispatch', { id: t.id })
-  action('plan', 'coordinate', { org: 'B', owner: '物流', date: '2026-08-30', title: '排程' })
+  action('plan', 'coordinate', { org: 'B', owner: '理赔', date: '2026-08-30', title: '排程' })
   const child = s.board.jobs[0]
   assert.throws(() => action('A', 'resume'))
   assert.throws(() => action('A', 'feedback', { id: child.id }))

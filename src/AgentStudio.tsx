@@ -54,6 +54,8 @@ const nodes = [
   ['Reasoning', '判断规则'],
   ['Output', '输出'],
 ]
+import {lazy,Suspense} from 'react'
+const DiscoveryStudio=lazy(()=>import('./DiscoveryStudio'))
 export default function Agents({ selected }: { selected?: string }) {
   const { s, c, showChat, toast, go } = useApp()
   const id = agents.find((x) => x === selected) ?? 'insight'
@@ -145,6 +147,7 @@ export default function Agents({ selected }: { selected?: string }) {
         {error && <button onClick={load}>重试</button>}
       </div>
     )
+  if(selected?.startsWith('discovery'))return <Suspense fallback={<p>正在加载编排画布…</p>}><DiscoveryStudio runId={selected.slice(10)} /></Suspense>
   return (
     <>
       <div className="bar wrap">
@@ -188,6 +191,10 @@ export default function Agents({ selected }: { selected?: string }) {
             <h3>经营助手 · 问题分流</h3>
             <p>按问题调用对应 Agent。三个业务 Agent 输出后，由质量评估 Agent 核对回答。</p>
           </div>
+          <button className="pick" onClick={()=>go(9,'discovery')}>
+           <span className="bar"><b>✦　自动探索 Agent</b><Tag>{s.discovery?.paused?'暂停':'启用'}</Tag></span>
+           <small>编排工作流、指标与计算工具</small>
+          </button>
           {agents.map((x, i) => (
             <button
               key={x}

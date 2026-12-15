@@ -146,7 +146,7 @@ function Track({ c }: { c: Case }) {
         </div>
         <p>
           较原预测 {fmt((obs ?? latest) - base, true)}　·　距批准方案{' '}
-          {fmt(Math.max(0, calc.value - (obs ?? latest)))}　·　距 A 年度目标{' '}
+          {fmt(Math.max(0, calc.value - (obs ?? latest)))}　·　距寿险年度目标{' '}
           {fmt(Math.max(0, s.targets.A - (obs ?? latest)))}
         </p>
         {obs == null ? (

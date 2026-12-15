@@ -1,3 +1,4 @@
+import { report, timeLabel, reports, type Scope as ReportScope } from './report'
 import { requestDemo } from './demo-api'
 import { useEffect, useRef, useState } from 'react'
 import { Sparkles, Send, Square, RefreshCw, Settings2, PanelRightClose } from 'lucide-react'
@@ -6,7 +7,15 @@ import { Scorecard } from './Scorecard'
 import { agents, catalog, type Assessment, type Mode, type Trace, type StreamEvent } from './agents'
 import { useApp, Link } from './ui'
 import { RunTrace } from './AgentStudio'
-type Scope = { org: string; metric: Key; version: number; base: number; id?: string }
+type Scope = {
+  reportScope?: ReportScope
+  context?: string
+  org: string
+  metric: Key
+  version: number
+  base: number
+  id?: string
+}
 type Turn = {
   scope: Scope
   question: string
@@ -18,14 +27,33 @@ type Turn = {
   status: '生成中' | '已停止' | '完成' | '失败'
   error?: string
 }
-export function Chat({ visible, collapse }: { visible: boolean; collapse: () => void }) {
+export function Chat({
+  visible,
+  collapse,
+  reportScope,
+}: {
+  reportScope?: ReportScope
+  visible: boolean
+  collapse: () => void
+}) {
   const { s, c, page, o, metric, version, base, go } = useApp()
+  const line = reportScope ? report(s, o, reportScope).find(reportScope.line) : undefined
   const item = c && [2, 3, 4, 7, 9].includes(page) ? c : undefined,
     org = item?.org || o,
-    k = item ? 'p' : metric,
+    k = item ? 'p' : (line?.key ?? metric),
     v = item ? 6 : version,
     b = item ? 5 : base,
-    scope: Scope = { org, metric: k, version: v, base: b, id: item?.id }
+    scope: Scope = {
+      reportScope,
+      context: reportScope
+        ? timeLabel(reportScope) + ' · ' + reports[reportScope.tab] + ' · ' + line?.name
+        : undefined,
+      org,
+      metric: k,
+      version: v,
+      base: b,
+      id: item?.id,
+    }
   const [mode, M] = useState<Mode>('auto'),
     [q, Q] = useState(''),
     [history, H] = useState<Turn[]>([])
@@ -122,10 +150,10 @@ export function Chat({ visible, collapse }: { visible: boolean; collapse: () => 
       </header>
       <div className="chat-context">
         <b>
-          {label(org)} / {metrics[k]}
+          {label(org)} / {line?.name ?? metrics[k]}
         </b>
         <small>
-          {ver(v)} 对 {ver(b)} {item && ' · ' + item.id}
+          {scope.context ?? ver(v) + ' 对 ' + ver(b)} {item && ' · ' + item.id}
         </small>
       </div>
       <div
@@ -149,14 +177,17 @@ export function Chat({ visible, collapse }: { visible: boolean; collapse: () => 
         {history.map((h, i) => (
           <div className="exchange stack tight" key={i}>
             <b className="ask">{h.question}</b>
-            {(h.scope.org !== org ||
+            {(h.scope.context !== scope.context ||
+              h.scope.org !== org ||
               h.scope.metric !== k ||
               h.scope.version !== v ||
               h.scope.base !== b ||
               h.scope.id !== item?.id) && (
               <small className="past-context">
-                提问时 · {label(h.scope.org)} / {metrics[h.scope.metric]}　{ver(h.scope.version)} 对{' '}
-                {ver(h.scope.base)} {h.scope.id}
+                提问时 · {label(h.scope.org)} /{' '}
+                {h.scope.context ??
+                  metrics[h.scope.metric] + ' ' + ver(h.scope.version) + ' 对 ' + ver(h.scope.base)}{' '}
+                {h.scope.id}
               </small>
             )}
             <small>

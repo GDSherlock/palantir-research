@@ -278,7 +278,7 @@ function Agenda({ t }: { t: Topic }) {
                     <Company org={org} set={O} />
                   ) : (
                     <label>
-                      牵头负责人<b>许宁 · A 公司</b>
+                      牵头负责人<b>许宁 · 寿险</b>
                     </label>
                   )}
                   <DateField title="复议日期" value={date} set={D} />
@@ -394,7 +394,7 @@ function Review({ c }: { c: Case }) {
   return (
     <div className="stack">
       <div className="bar wrap">
-        <h3>A 公司利润改善专项 · {c.decision!.option.name}</h3>
+        <h3>寿险利润改善专项 · {c.decision!.option.name}</h3>
         <button onClick={() => go(4, c.id)}>
           执行与凭据 <ArrowUpRight />
         </button>
@@ -412,7 +412,7 @@ function Review({ c }: { c: Case }) {
           </div>
         ))}
       </div>
-      {r?.active && <p className="warning">采购延期风险 · 可能减少改善 {r.diff} 万元。</p>}
+      {r?.active && <p className="warning">控费延期风险 · 可能减少改善 {r.diff} 万元。</p>}
       {i.complete && i.obs !== undefined && (
         <p className="brief">
           年结实际与无措施情景相差 {i.obs - i.ref} 万元，凭据支持估计 {i.amount} 万元，尚有{' '}
@@ -623,7 +623,7 @@ export default function Meetings({ strategy, id }: { strategy: boolean; id?: str
               )}
               {goal.name === delivery && (
                 <div className="brief">
-                  6 月重点订单准时交付 96 / 100 单，准时率 96%，低于目标 2 个百分点。留单率待核实。
+                  6 月重点保单按时签发 96 / 100 单，准时率 96%，低于目标 2 个百分点。续保率待核实。
                 </div>
               )}
               {goal.name === efficiency && (

@@ -40,7 +40,7 @@ export function Settings() {
       <h3>会议与督办 · 独立历史样例</h3>
       <small>临时进入样例，返回原演示可恢复切换前的进度。</small>
       <div className="actions">
-        {['会前审议', '采购受阻', '年结复盘'].map((scene, i) => (
+        {['会前审议', '控费受阻', '年结复盘'].map((scene, i) => (
           <button
             key={scene}
             onClick={async () => {

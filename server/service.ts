@@ -1,3 +1,5 @@
+import { reportScopeSchema } from './agents'
+import { report, explain, timeLabel, reportCaseId } from '../src/report'
 import { addProposal, operate, redactBoard, followup } from './operations'
 import { taskId, todayPlus } from '../src/operations'
 import { z } from 'zod'
@@ -9,6 +11,7 @@ import {
   member,
   months,
   orgs,
+  presets,
   receiptData,
   measures,
   row,
@@ -62,6 +65,7 @@ export function project(state: State, role: string) {
   const s = structuredClone(state)
   s.role = role
   if (member(role)) {
+    delete s.discovery
     const only = <T>(obj: Record<string, T>) => ({ [role]: obj[role] })
     s.versions = s.versions.map(only)
     s.actual = only(s.actual)
@@ -85,7 +89,9 @@ export function project(state: State, role: string) {
         c.signals = c.signals.filter((x) => !x.startsWith('R7'))
         c.insights.forEach(
           (i) =>
-            (i.logs = i.logs.filter((l) => !['rank_contributors', 'calculate_group_impact'].includes(l.tool))),
+            (i.logs = i.logs.filter(
+              (l) => !['rank_contributors', 'calculate_group_impact'].includes(l.tool),
+            )),
         )
         c.history = c.history.filter(
           (h) => !h.includes('提审') && !h.includes('拒绝') && !h.includes('退回方案'),
@@ -109,15 +115,15 @@ export function execute(s: State, role: string, cmd: string, data: Record<string
     return s
   }
   if (cmd === 'scene') {
-    const scene = z.enum(['会前审议', '采购受阻', '年结复盘']).parse(d.scene)
+    const scene = z.enum(['会前审议', '控费受阻', '年结复盘']).parse(d.scene)
     const x = seed()
     x.board.scene = scene
     const c = x.cases[0]
     const run = (role: string, cmd: string, args: object = {}) => execute(x, role, cmd, { id: c.id, ...args })
-    run('plan', 'issue', { text: '请核查采购和物流成本差异', due: '2026-07-03' })
+    run('plan', 'issue', { text: '请核查控费和理赔成本差异', due: '2026-07-03' })
     run('A', 'respond', {
       feedback: {
-        note: '已核对订单和合同',
+        note: '已核对保单和合同',
         parts: [8000, 5000, 2000, 3000],
         refs: ['O-17', 'Q-21', 'L-08', 'S-11'],
         proposal: '分月改善',
@@ -130,8 +136,8 @@ export function execute(s: State, role: string, cmd: string, data: Record<string
       run('plan', 'op.dispatch', { id: c.meeting })
       run('A', 'advance', { step: 'next', values: row(511400, 364500, 74700) })
       x.date = '2026-08-29'
-      if (scene === '采购受阻')
-        run('A', 'op.block', { id: taskId(c, 1), note: '议价完成，等待物流确认合并运输排程。' })
+      if (scene === '控费受阻')
+        run('A', 'op.block', { id: taskId(c, 1), note: '审核完成，等待理赔确认赔案复核排程。' })
       else {
         x.date = '2026-09-30'
         for (const t of c.tasks) {
@@ -152,7 +158,7 @@ export function execute(s: State, role: string, cmd: string, data: Record<string
     return x
   }
   if (cmd === 'load') {
-    const fresh = seed(z.int().min(1).max(10).parse(d.preset), true)
+    const fresh = seed(z.int().min(1).max(presets.length).parse(d.preset), true)
     fresh.rev = s.rev
     fresh.rules = s.rules
     if (!d.pre && !fresh.quality) publish(fresh)
@@ -160,7 +166,9 @@ export function execute(s: State, role: string, cmd: string, data: Record<string
   }
   if (cmd === 'publish') {
     allowed(
-      member(role) && ((s.quality && role === 'D') || (!s.quality && role === 'A')) && s.versions.length === 5,
+      member(role) &&
+        ((s.quality && role === 'D') || (!s.quality && role === 'A')) &&
+        s.versions.length === 5,
     )
     const entry = submitted(s, role, d.values, 6)
     s.draft[role] = entry
@@ -178,6 +186,40 @@ export function execute(s: State, role: string, cmd: string, data: Record<string
   if (cmd === 'rules') {
     allowed(plan)
     s.rules = rules.parse(d.rules)
+    return s
+  }
+  if (cmd === 'reportCase') {
+    const org = z.enum(['A', 'B', 'C', 'D']).parse(d.org)
+    const q = reportScopeSchema.parse(d.scope)
+    allowed((ceo || plan) && q.version === 6 && s.versions.length === 6)
+    const scope = { ...q, line: q.line.split('-')[0] }
+    const l = report(s, org, scope).find(scope.line)
+    if (!l) throw Error('请选择有效指标')
+    const id = reportCaseId(org, scope)
+    if (s.cases.some((x) => x.id === id)) return s
+    const a = s.versions[4],
+      b = s.versions[5]
+    const note = explain(s, org, scope).text
+    const item: State['cases'][number] = {
+      id,
+      org,
+      type: '线索',
+      score: 0,
+      title: l.name + '核查',
+      at: s.date,
+      status: 'review',
+      signals: [timeLabel(q) + ' · 人工登记'],
+      inputs: [a[org], b[org]],
+      groupChange: b.集团.p - a.集团.p,
+      share: '待核实',
+      explanation: note,
+      insights: [],
+      history: [s.date + ' · ' + note],
+      options: [],
+      tasks: [],
+    }
+    s.cases.push(item)
+    s.scan = 'V06 · 含人工登记，共 ' + s.cases.length + ' 项'
     return s
   }
   const c = s.cases.find((x) => x.id === d.id)
@@ -247,7 +289,11 @@ export function execute(s: State, role: string, cmd: string, data: Record<string
       if (ceo) {
         c.status = 'ready'
         if (topic)
-          Object.assign(topic, { result: '退回补证', reason: '管理层修改另存并退回企划复核', decided: s.date })
+          Object.assign(topic, {
+            result: '退回补证',
+            reason: '管理层修改另存并退回企划复核',
+            decided: s.date,
+          })
         log(s, c, '管理层修改另存并退回企划复核')
       } else log(s, c, '另存 ' + c.options.at(-1)!.name)
       break
