@@ -1,12 +1,19 @@
 // All monetary amounts, including signed contributions, are integer 万元.
+export const companies: Record<string, string> = {
+  集团: '集团',
+  A: '寿险',
+  B: '产险',
+  C: '银行',
+  D: '其他业务及调整',
+}
 export const orgs = ['A', 'B', 'C', 'D']
 export const actors: Record<string, [string, string]> = {
   ceo: ['顾衡', '集团管理层'],
   plan: ['林岚', '集团企划'],
-  A: ['许宁', 'A 公司企划财务'],
-  B: ['秦明', 'B 公司企划财务'],
-  C: ['叶青', 'C 公司企划财务'],
-  D: ['周岩', 'D 公司企划财务'],
+  A: ['许宁', '寿险企划财务'],
+  B: ['秦明', '产险企划财务'],
+  C: ['叶青', '银行企划财务'],
+  D: ['周岩', '其他业务及调整企划财务'],
 }
 export const member = (role: string) => orgs.includes(role)
 export const names = [
@@ -20,6 +27,19 @@ export const names = [
   '今日经营',
   '战略推进',
   'Agent 配置',
+  '经营',
+]
+// V06 changes relative to V05, in 万元. Each scenario is a separate demo run.
+export const stressCases = [
+  { org: 'A', name: '赔付支出超预算', r: 0, c: 18000, e: 0 },
+  { org: 'A', name: '新单减少，价值下降', r: -12000, c: 0, e: 0 },
+  { org: 'A', name: '退保压力上升', r: -7000, c: 9000, e: 0 },
+  { org: 'B', name: '综合成本率上升', r: 0, c: 6000, e: 6000 },
+  { org: 'B', name: '车险承保利润下降', r: -9000, c: 3000, e: 0 },
+  { org: 'B', name: '灾害集中报案', r: 0, c: 25000, e: 0 },
+  { org: 'C', name: '贷款重定价，净息差收窄', r: -7500, c: 0, e: 0 },
+  { org: 'C', name: '信用减值增加', r: 0, c: 11000, e: 0 },
+  { org: 'C', name: '存款成本上升', r: 0, c: 8500, e: 0 },
 ]
 export const presets = [
   '主线 · 年度利润下调',
@@ -32,8 +52,9 @@ export const presets = [
   '探索 · 成本费用抵消',
   '无异常对照',
   '月度成本率离群',
+  ...stressCases.map((x) => companies[x.org] + ' · ' + x.name),
 ]
-export const label = (o: string) => (o === '集团' ? '澄川集团' : o + ' 公司')
+export const label = (o: string) => companies[o] ?? o
 export const ver = (n: number) => 'V' + String(n).padStart(2, '0')
 export const money = (n: number) => Math.round(n * 10000)
 export function fmt(n: number, signed = false) {
@@ -47,13 +68,14 @@ export type Row = Record<Key, number>
 export type Book = Record<string, Row>
 export const metrics = { r: '营业收入', c: '营业成本', e: '期间费用', p: '净利润' }
 export const definitions = {
-  r: '销售及服务收入，按确认期间归集。',
-  c: '履约、原材料及运输成本，按正数填报。',
+  r: '保险、投资及银行业务收入，按确认期间归集。',
+  c: '保险服务、赔付及资金等业务成本，按正数填报。',
   e: '销售、管理等期间费用，按正数填报。',
   p: '演示简化净利润 = 营业收入 − 营业成本 − 期间费用。其他净影响按 0 计算。',
 }
 export const row = (r: number, c: number, e: number): Row => ({ r, c, e, p: r - c - e })
-export const combine = (a: Row[]) => row(sum(a.map((x) => x.r)), sum(a.map((x) => x.c)), sum(a.map((x) => x.e)))
+export const combine = (a: Row[]) =>
+  row(sum(a.map((x) => x.r)), sum(a.map((x) => x.c)), sum(a.map((x) => x.e)))
 export const book = (a: Book) => ({ ...a, 集团: combine(orgs.map((o) => a[o])) }) as Book
 export const weights = [7, 7, 8, 8, 9, 9, 8, 8, 8, 9, 9, 10]
 export function spread(n: number, w: number[]) {
@@ -146,11 +168,11 @@ export function simulate(q: Scenario, base: number) {
   return { gross: sum(gross), cost: sum(cost), overlap, parts, net, value: base - q.pressure + net, calendar }
 }
 export const measures = [
-  ['优化低毛利订单报价', '罗晨', 'O-17', '销售岗复谈报价，核对同量净价差', '关注留单率与客户流失'],
-  ['采购议价与合并运单', '方敏', 'Q-21 · L-08', '采购与物流排程，核对采购价差', '关注交期延误与准时率'],
+  ['优化新单承保结构', '罗晨', 'O-17', '核保岗复核新单风险分层', '关注续保率与客户流失'],
+  ['医疗控费与理赔复核', '方敏', 'Q-21 · L-08', '理赔岗复核医疗账单与结算差额', '关注理赔时效和申诉率'],
   ['调整服务合同范围', '郑洁', 'S-11', '预算岗复核合同，核对可比服务费', '关注服务水平与履约投诉'],
 ]
-export const refNames = ['O-17 增量用料', 'Q-21 采购涨价', 'L-08 加急运费', 'S-11 服务合同']
+export const refNames = ['O-17 保单规模', 'Q-21 案均赔款', 'L-08 出险频率', 'S-11 服务合同']
 export const receiptData = [
   { ref: 'A1 · F1', basis: '12 万件 × 100 元', gross: 1200, duplicate: 0, paid: 200 },
   { ref: 'A2 · F2', basis: '10 万件 × 70 元，含 D01 / D02', gross: 700, duplicate: 200, paid: 100 },
@@ -207,6 +229,7 @@ export type Rules = {
   opportunity: number
 }
 export type State = {
+ discovery?:import('./discovery').Discovery
   board: import('./operations').Board
   rev: number
   run: string
@@ -227,6 +250,10 @@ export type State = {
   claim: boolean
   custom: boolean
   scan: string
+}
+// Simulated opening capital. Group equity is the sum of its consolidated units.
+export function openingEquity(s: State, o: string): number {
+  return o === '集团' ? sum(orgs.map((x) => openingEquity(s, x))) : s.assets[o] / (o === 'C' ? 10 : 2)
 }
 export const titleCase = (c: Case) => label(c.org) + c.title
 export function impact(s: State, c: Case) {

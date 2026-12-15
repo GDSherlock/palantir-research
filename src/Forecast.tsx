@@ -235,8 +235,7 @@ export function Update() {
       {restart ? (
         <>
           <p>
-            从 V05 的 29.90 亿元开始，亲自修改 A
-            公司预测，观察系统如何自动调查。开始新一轮将重置当前演示进度。
+            从 V05 的 29.90 亿元开始，亲自修改寿险预测，观察系统如何自动调查。开始新一轮将重置当前演示进度。
           </p>
           {c?.decision && !s.closed && (
             <button className="primary" onClick={() => go(4, c.id)}>

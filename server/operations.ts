@@ -312,11 +312,11 @@ export function addProposal(s: State, caseId: string) {
     basis: c.verified,
     id: 'proposal-' + s.board.topics.length,
     caseId,
-    title: '是否批准 A 公司利润改善方案？',
+    title: '是否批准 寿险利润改善方案？',
     meeting: meetings[0],
     kind: '决策',
     strategy: profit,
     date: s.date,
-    detail: '比较分月实施与集中赶工的收益和交付风险，确定采购、销售及合同调整计划。',
+    detail: '比较分月实施与集中赶工的收益和交付风险，确定控费、销售及合同调整计划。',
   })
 }

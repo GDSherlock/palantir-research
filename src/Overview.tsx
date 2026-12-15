@@ -254,7 +254,7 @@ export default function Overview() {
                   value = current[o].p,
                   change = value - prev[o].p
                 return (
-                  <tr key={o} onClick={() => go(1, c?.id, o)}>
+                  <tr key={o} onClick={() => go(o==="D"?1:10, undefined, o)}>
                     <td>
                       <button className="plain">
                         <Org o={o} />

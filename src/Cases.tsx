@@ -66,7 +66,9 @@ function Detail({ item: c }: { item: Case }) {
           <div className="actions">
             <h2>{titleCase(c)}</h2>
             <CaseTag item={c} />
-            <Tag tone="neutral">{c.type === '线索' && c.status !== 'closed' ? '待研判' : stages[c.status]}</Tag>
+            <Tag tone="neutral">
+              {c.type === '线索' && c.status !== 'closed' ? '待研判' : stages[c.status]}
+            </Tag>
           </div>
           <small>
             {c.id}　·　FY26　·　V06 对 V05　·　{c.status === 'waiting' ? actors[c.org][0] : '林岚'}　·　{c.at}
@@ -125,7 +127,7 @@ function Detail({ item: c }: { item: Case }) {
         </div>
       )}
       {!insight ? (
-        <p>组合变化仅为探索线索，接受后才生成调查记录。</p>
+        <p>{c.id.startsWith('REPORT-') ? c.explanation : '组合变化仅为探索线索，接受后才生成调查记录。'}</p>
       ) : tab === 0 ? (
         <>
           <div className="bar">
@@ -171,7 +173,12 @@ function Detail({ item: c }: { item: Case }) {
             </>
           )}
           <p>
-            假设　{c.type === '机会' ? '订单增加是否可持续？' : '采购或物流的价量变化是否构成主要影响？'}{' '}
+            假设　
+            {c.org === 'C'
+              ? '贷款定价与信用减值如何影响利润？'
+              : c.type === '机会'
+                ? '保单增加是否可持续？'
+                : '控费或理赔的价量变化是否构成主要影响？'}{' '}
             仅根据匹配凭据确认，数值相关不代表因果。
           </p>
         </>
@@ -274,7 +281,9 @@ export function Cases() {
             >
               <option value="">全部{['组织', '类型', '状态', '级别'][i]}</option>
               {a.map((x) => (
-                <option key={x}>{x}</option>
+                <option key={x} value={x}>
+                  {i === 0 ? label(x) : x}
+                </option>
               ))}
             </select>
           ))}
@@ -332,11 +341,13 @@ export function Inquiry({ item: c }: { item: Case }) {
     F(partial ? ['O-17', 'L-08', 'S-11'] : ['O-17', 'Q-21', 'L-08', 'S-11'])
     N(
       partial
-        ? '已核实用料及运费，采购涨价待补。'
-        : 'EX-02 · 原成本持平声明有误，已核对用料、采购涨价、加急费及服务合同。',
+        ? '已核实保单规模及出险频率，案均赔款待补。'
+        : 'EX-02 · 原成本持平声明有误，已核对保单规模、案均赔款、出险频率影响及服务合同。',
     )
-    P('复谈低毛利订单，合并运单，调整服务合同。')
+    P('优化承保结构，复核赔案，调整服务合同。')
   }
+  const refsForOrg =
+    c.org === 'C' ? ['O-17 存款利息', 'Q-21 信用减值', 'L-08 其他资金成本', 'S-11 管理费用'] : refNames
   const issue = modal === 'issue'
   return (
     <Dialog title={issue ? '审核并发起专项调查' : '补充经营原因与凭据'} wide>
@@ -357,7 +368,7 @@ export function Inquiry({ item: c }: { item: Case }) {
       ) : (
         <>
           <div className="soft">{c.inquiry?.text}</div>
-          {c.org === 'A' && (
+          {c.org === 'A' && s.preset <= 10 && (
             <button onClick={fill}>
               <BookOpen size={17} />
               载入 EX-02 模拟说明和凭据
@@ -367,9 +378,14 @@ export function Inquiry({ item: c }: { item: Case }) {
             业务原因
             <textarea value={note} onChange={(e) => N(e.target.value)} />
           </label>
-          <small>填报增量（亿元），勾选以关联模拟凭据。O-17 同时核对收入增加 1.00。</small>
+          <small>
+            填报增量（亿元），勾选以关联模拟凭据。
+            {c.org === 'A' && s.preset <= 10
+              ? 'O-17 同时核对收入增加 1.00。'
+              : '由企划核实业务依据并记录结论。'}
+          </small>
           <div className="grid2">
-            {refNames.map((t, i) => {
+            {refsForOrg.map((t, i) => {
               const id = t.split(' ')[0]
               return (
                 <div key={t}>

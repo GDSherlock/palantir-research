@@ -1,0 +1,75 @@
+.rail .company-pop {
+  position: fixed;
+  z-index: 35;
+  width: min(178px, calc(100vw - 188px));
+  padding: 5px;
+  background: #252a31;
+  box-shadow: 0 5px 18px #17212f33;
+  border-radius: 0 4px 4px 0;
+}
+.rail .company-pop button,
+.rail .company-pop button:first-child {
+  height: 40px;
+  justify-content: space-between;
+  margin: 0;
+}
+.operating .marked td {
+  background: #e7f0fa;
+}
+.operating .indent {
+  display: inline-block;
+  width: 28px;
+}
+.operating .root-line {
+  font-weight: 600;
+}
+.operating td:first-child {
+  white-space: nowrap;
+  text-align: left;
+}
+.operating td button {
+  vertical-align: middle;
+  padding: 3px 6px;
+}
+.operating .actions input {
+  width: 145px;
+}
+.operating .bar,
+.operating .actions {
+  flex-wrap: wrap;
+}
+.operating .tabs {
+  max-width: 100%;
+  overflow: auto;
+}
+.report-bar {
+  display: grid;
+  grid-template-columns: 50px 1fr 88px;
+  align-items: center;
+  text-align: right;
+  gap: 10px;
+}
+.report-bar meter {
+  width: 100%;
+  height: 18px;
+}
+.report-bar meter::-webkit-meter-optimum-value {
+  background: #215db0;
+}
+@media (max-width: 650px) {
+  .operating .tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .operating .tabs button {
+    flex-shrink: 0;
+    padding-inline: 6px;
+    white-space: nowrap;
+  }
+  .operating .actions input {
+    width: 100%;
+  }
+  .operating .factstrip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

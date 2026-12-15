@@ -1,3 +1,4 @@
+import { label as company } from './domain'
 import { useState } from 'react'
 import {
   ArrowRight,
@@ -112,7 +113,13 @@ export default function Home() {
       .sort((a, b) => priority(s, a) - priority(s, b) || days(s, a) - days(s, b)),
     topics = s.board.topics.filter((t) => !t.result),
     risk = delay(s)
+  const findings=s.discovery?.runs[0]?.findings.filter(f=>!s.discovery?.muted.includes(f.org))??[]
+  const related=(org:string)=>findings.some(f=>f.org===org&&f.title==='净利润下调')?s.cases.find(c=>c.org===org&&c.status!=='closed'&&c.type==='风险'):undefined
+  const discoveryFor=(key:string)=>findings.find(f=>(related(f.org)?.id??'auto-'+f.org)===key)
   const items = [
+    ...findings.filter(f=>!related(f.org)).map(f=>({
+      key:'auto-'+f.org,category:'经营洞察',title:company(f.org)+f.title,state:'待核实',owner:'林岚',desc:f.basis,impact:fmt(f.impact)+' 亿',page:10,icon:FileSearch,action:'查看经营数据',urgent:true,at:s.date
+    })),
     ...s.cases
       .filter((c) => c.status !== 'closed')
       .map((c) => ({
@@ -168,6 +175,7 @@ export default function Home() {
     filtered.find((x) => x.key === risk?.id && risk.active) ||
     filtered[0]
   const c = s.cases.find((c) => item?.key === c.id)
+  const finding=item&&discoveryFor(item.key)
   const stats = [
     ['年度利润预测', fmt(v), '亿元', ver(values.length) + ' 较上版 ' + fmt(delta, true), 1],
     ['年度目标缺口', fmt(gap), '亿元', '目标 ' + fmt(s.targets[org]) + ' 亿', 1],
@@ -188,7 +196,7 @@ export default function Home() {
         <div className="actions">
           <h1>今日经营</h1>
           <span className="muted">
-            {s.scan}　·　{org} / FY26
+            {s.scan}　·　{company(org)} / FY26
           </span>
         </div>
         <div className="actions">
@@ -203,7 +211,7 @@ export default function Home() {
       {s.quality && <div className="warning">{s.quality}</div>}
       {risk?.active && (
         <div className="warning bar wrap">
-          采购受阻 · 若推迟一个月，预计少改善 {risk.diff} 万元{' '}
+          控费受阻 · 若推迟一个月，预计少改善 {risk.diff} 万元{' '}
           <button onClick={() => go(5, risk.id)}>查看阻塞</button>
         </div>
       )}
@@ -257,7 +265,7 @@ export default function Home() {
                 >
                   <span>
                     <x.icon className={'object' + x.page} />
-                    {x.title}
+                    {x.title}{discoveryFor(x.key)&&<em className="auto-tag">✦ 自动探索</em>}
                   </span>
                   <span>
                     <Tag tone={x.urgent ? 'danger' : ''}>{x.state}</Tag>
@@ -291,7 +299,7 @@ export default function Home() {
                 <small>
                   {item.category}　/　{item.state}
                 </small>
-                <h2>{item.title}</h2>
+                <h2>{item.title} {finding&&<em className="auto-tag">✦ 自动探索</em>}</h2>
               </div>
               <div className="grid2">
                 <div>
@@ -304,8 +312,9 @@ export default function Home() {
                 </div>
               </div>
               <div className="brief">
-                <h3>经营简报</h3>
-                <p>{item.desc}</p>
+                <div className="bar"><h3>经营简报</h3>{finding&&<button className="link discovery-trace" onClick={()=>go(9,'discovery-'+finding.run)}>查看探索过程</button>}</div>
+                <p>{finding?.basis??item.desc}</p>
+                {finding&&!c&&<p>{finding.next}</p>}
               </div>
               {c && (
                 <div className="stack tight">
@@ -357,7 +366,7 @@ export default function Home() {
                 </p>
               )}
               <div className="actions">
-                <button className="primary" onClick={() => go(item.page, item.key)}>
+                <button className="primary" onClick={() => finding&&!c?go(10,finding.metric,finding.org):go(item.page, item.key)}>
                   {item.action}
                   <ArrowRight />
                 </button>

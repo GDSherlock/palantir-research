@@ -6,7 +6,7 @@ import { execute, project } from '../server/service'
 import { defaults } from '../src/agents'
 
 test('联合分析读取同一模拟场景，禁用工具和来源后不执行相应计算', () => {
-  const s = project(execute(seed(), 'ceo', 'scene', { scene: '采购受阻' }), 'plan')
+  const s = project(execute(seed(), 'ceo', 'scene', { scene: '控费受阻' }), 'plan')
   const config = defaults(),
     q = questionSchema.parse({ question: '综合分析', org: 'A' })
   const list = analyze(s, config, q)
@@ -27,7 +27,7 @@ test('成员查询隔离和复议阈值', () => {
   const s = execute(seed(), 'ceo', 'scene', { scene: '年结复盘' }),
     cfg = defaults()
   const q = questionSchema.parse({ question: '复盘', org: 'A' })
-  assert.throws(() => analyze(project(s, 'B'), cfg, { ...q, question: 'A 公司利润' }))
+  assert.throws(() => analyze(project(s, 'B'), cfg, { ...q, question: '寿险利润' }))
   const data = analyze(project(s, 'B'), cfg, q)
   assert.doesNotMatch(data[0].text, /53.33|1600 万元/)
   const group = project(s, 'ceo')
@@ -83,7 +83,7 @@ test('评估范围遵守角色权限，跳过停用对象和评估器自身，�
   assert.equal(legacy.evaluation.threshold, 85)
   const list = analyze(s, legacy, q)
   assert.equal(list.length, 3)
-  assert.doesNotMatch(JSON.stringify(list), /53.33|CASE-A|方敏|A 公司/)
+  assert.doesNotMatch(JSON.stringify(list), /53.33|CASE-A|方敏|寿险/)
   action.enabled = false
   assert.equal(analyze(s, cfg, q).filter((x) => x.assessment).length, 2)
   cfg.evaluation.enabled = false

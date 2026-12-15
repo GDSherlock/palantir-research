@@ -1,3 +1,5 @@
+import { explain, timeLabel } from '../src/report'
+import { companies } from '../src/domain'
 import { z } from 'zod'
 import { evaluate } from '../src/evaluation'
 import {
@@ -55,7 +57,15 @@ export const settingsSchema = z.record(z.enum(agents), configSchema).superRefine
 export function readPublished(raw: string) {
   return settingsSchema.parse({ evaluation: defaults().evaluation, ...JSON.parse(raw) })
 }
+export const reportScopeSchema = z.object({
+  month: z.int().min(1).max(12),
+  version: z.int().min(1).max(12),
+  period: z.int().min(0).max(2),
+  tab: z.int().min(0).max(4),
+  line: z.string().min(1).max(60),
+})
 export const questionSchema = z.object({
+  reportScope: reportScopeSchema.optional(),
   question: z.string().trim().min(1).max(600),
   mode: z.enum(['auto', ...agents]).default('auto'),
   org: z.string().optional(),
@@ -83,7 +93,9 @@ function route(q: Question): Specialist[] {
 }
 export function analyze(s: State, config: Settings, q: Question) {
   const requested =
-    q.question.match(/([A-D])\s*公司/i)?.[1].toUpperCase() || (/集团/.test(q.question) ? '集团' : undefined)
+    Object.keys(companies).find((k) => q.question.includes(companies[k])) ||
+    q.question.match(/([A-D])\s*公司/i)?.[1].toUpperCase() ||
+    (/集团/.test(q.question) ? '集团' : undefined)
   if (requested && !Object.hasOwn(s.prior, requested)) throw Error('当前身份只能查看本单位数据')
   const org = requested || (q.org && Object.hasOwn(s.prior, q.org) ? q.org : member(s.role) ? s.role : '集团')
   const c = s.cases.find((x) => x.org === org && x.id === q.id) || s.cases.find((x) => x.org === org)
@@ -91,7 +103,9 @@ export function analyze(s: State, config: Settings, q: Question) {
     b = q.base ?? v - 1,
     k = q.metric
   if (v > s.versions.length || b >= v) throw Error('预测版本无效，请刷新页面')
+  const scope = q.reportScope
   const modes = route(q)
+  if (scope && !modes.length) modes.push('insight')
   const parts: { text: string; trace: Trace; assessment?: Assessment }[] = []
   for (const id of modes) {
     const cfg = config[id],
@@ -106,7 +120,12 @@ export function analyze(s: State, config: Settings, q: Question) {
       trace.tools.push(t[1])
       return true
     }
-    if (use('variance')) {
+    if (scope && use('variance')) {
+      const context = org === q.org ? scope : { ...scope, line: 'p', tab: 0 }
+      facts.push(explain(s, org, context).text)
+      trace.sources.push(label(org) + ' ' + timeLabel(context))
+      trace.next = { page: 10, org, title: '查看经营数据' }
+    } else if (!scope && use('variance')) {
       const a = s.versions[b - 1][org],
         z = s.versions[v - 1][org],
         delta = z[k] - a[k],
@@ -137,7 +156,7 @@ export function analyze(s: State, config: Settings, q: Question) {
       if (large) tips.push('优先核查大额变动及其业务凭据。')
       trace.next = { page: 1, org, title: '查看预测表' }
     }
-    if (use('evidence')) {
+    if ((!scope || (scope.version >= 6 && scope.period === 2)) && use('evidence')) {
       if (c) {
         const i = c.insights.at(-1)
         facts.push(
@@ -204,9 +223,9 @@ export function analyze(s: State, config: Settings, q: Question) {
     if (use('delay')) {
       const r = delay(s)
       if (r && (org === 'A' || org === '集团')) {
-        facts.push('采购若推迟一个月，预计少改善 ' + r.diff + ' 万元。该金额为情景差额。')
+        facts.push('控费若推迟一个月，预计少改善 ' + r.diff + ' 万元。该金额为情景差额。')
         trace.sources.push(r.id)
-      } else facts.push('尚无可测算的已批采购措施。')
+      } else facts.push('尚无可测算的已批控费措施。')
     }
     if (use('agenda')) {
       const topic = s.board.topics.find(
@@ -249,7 +268,9 @@ export function analyze(s: State, config: Settings, q: Question) {
           if (low) tips.push('提请复议，核对未兑现的改善金额。')
         } else facts.push('暂不能评价目标覆盖率，请核对净目标和结算凭据。')
         trace.sources.push(item.id + ' / 任务与效果')
-        trace.next = member(s.role) ? { page: 4, title: '查看任务与效果' } : { page: 8, title: '查看战略复盘' }
+        trace.next = member(s.role)
+          ? { page: 4, title: '查看任务与效果' }
+          : { page: 8, title: '查看战略复盘' }
       } else facts.push('暂无已分派的改善专项可供复盘。')
     }
     trace.rule = cfg.enabled ? [...rules, cfg.advice ? '输出行动建议' : '仅列事实'].join(' · ') : '已停用'

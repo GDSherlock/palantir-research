@@ -83,7 +83,7 @@ test('S05 缺项隔离、越权禁止、修正一次发布', () => {
   assert.equal(s.versions[5].集团.p, 292000)
   assert.throws(() => call('D', 'publish', args))
 })
-test('S07 缺少报价单阻止确认，复查追加 I2/I3', () => {
+test('S07 缺少结算单阻止确认，复查追加 I2/I3', () => {
   const s = seed(7),
     call = operate(s),
     c = s.cases[0],

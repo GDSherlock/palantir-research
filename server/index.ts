@@ -11,10 +11,11 @@ import { resolve } from 'node:path'
 import { z } from 'zod'
 import { actors, type State } from '../src/domain'
 import { seed } from './investigate'
-import { execute, preview, project } from './service'
+import { initial, operateDiscovery, planSchema,runPlan } from './discovery'
+import { preview, project } from './service'
 const api = Fastify({ bodyLimit: 64000 })
 mkdirSync('runtime', { recursive: true })
-const db = new DatabaseSync(process.env.DEMO_DB || 'runtime/demo.sqlite')
+const db = new DatabaseSync(process.env.DEMO_DB || 'runtime/operating.sqlite')
 db.exec(
   'PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS actions (rev INTEGER PRIMARY KEY, key TEXT UNIQUE, actor TEXT, command TEXT, snapshot TEXT, at TEXT DEFAULT CURRENT_TIMESTAMP)',
 )
@@ -23,7 +24,7 @@ const read = () => {
   return r ? (JSON.parse(String(r.snapshot)) as State) : null
 }
 const save = db.prepare('INSERT INTO actions(rev,key,actor,command,snapshot) VALUES(?,?,?,?,?)')
-if (!read()) save.run(0, randomUUID(), 'ceo', 'initial', JSON.stringify(seed()))
+if (!read()) save.run(0, randomUUID(), 'ceo', 'initial', JSON.stringify(initial(seed(),defaults())))
 db.exec('CREATE TABLE IF NOT EXISTS agent_config (version INTEGER PRIMARY KEY, config TEXT NOT NULL)')
 const settings = () => {
   const row = db.prepare('SELECT version,config FROM agent_config ORDER BY version DESC LIMIT 1').get()
@@ -50,7 +51,7 @@ api.all('/api/:route', async (req, reply) => {
     reply.header('Set-Cookie', 'demo=' + sid + '; Path=/; HttpOnly; SameSite=Strict')
   }
   const role = sessions.get(sid)!
-  const state = read()!
+  const state = initial(read()!,settings().config)
   state.board ??= initialBoard()
   if (req.url === '/api/state') return project(state, role)
   const editor = role === 'ceo' || role === 'plan'
@@ -95,6 +96,11 @@ api.all('/api/:route', async (req, reply) => {
       sessions.set(sid, data.role)
       return project(state, data.role)
     }
+    if(cmd==='discovery.preview'){
+      if(!editor)throw Error('当前身份无配置权限')
+      const run=runPlan(state,planSchema.parse(data.plan),settings().config,'草稿试运行',state.discovery!.version,typeof data.stop==='string'?data.stop:undefined)
+      return run
+    }
     if (cmd === 'preview' && role === 'plan') return { results: preview(state, data.rules) }
     if (db.prepare('SELECT 1 FROM actions WHERE key=?').get(key)) return project(state, role)
     if (rev !== state.rev) return reply.code(409).send({ error: '版本已更新，请刷新后核对' })
@@ -103,7 +109,8 @@ api.all('/api/:route', async (req, reply) => {
       const prior = db.prepare('SELECT snapshot FROM actions WHERE rev=?').get(state.board.backup)
       updated = JSON.parse(String(prior!.snapshot))
       updated.board ??= initialBoard()
-    } else updated = execute(state, role, cmd, data)
+      initial(updated,settings().config)
+    } else updated = operateDiscovery(state, role, cmd, data,settings().config)
     updated.rev = rev + 1
     save.run(updated.rev, key, role, cmd, JSON.stringify(updated))
     return project(updated, role)

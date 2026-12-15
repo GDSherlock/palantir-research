@@ -50,7 +50,7 @@ function Editor({ item: c }: { item: Case }) {
     { name: '无措施', v: published - q.pressure },
     ...options.map((x, i) => ({ name: x.name, v: simulate(i === index ? q : x, published).value })),
   ]
-  const ids = ['本年净改善', 'A 公司利润', '集团全年利润', '集团目标达成率', '集团目标缺口', 'A 目标缺口']
+  const ids = ['本年净改善', '寿险利润', '集团全年利润', '集团目标达成率', '集团目标缺口', '寿险目标缺口']
   function modify(k: 'gross' | 'cost' | 'start', i: number, n: number) {
     Q({ ...q, [k]: q[k].map((v, j) => (j === i ? n : v)) })
   }
@@ -189,7 +189,7 @@ function Editor({ item: c }: { item: Case }) {
                 </select>
                 {i === 1 && (
                   <input
-                    aria-label="拖动采购生效月"
+                    aria-label="拖动控费生效月"
                     type="range"
                     min="8"
                     max="13"
@@ -208,7 +208,7 @@ function Editor({ item: c }: { item: Case }) {
             <b>净改善 {fmt(sim.net)}</b>
           </div>
           <b>
-            集团 {fmt(g + sim.value - published)} · A 达成 {pct(sim.value, s.targets.A)}
+            集团 {fmt(g + sim.value - published)} · 寿险达成 {pct(sim.value, s.targets.A)}
           </b>
         </div>
         {invalid && <p className="bad">请选择至少一项措施，输入非负金额。</p>}
