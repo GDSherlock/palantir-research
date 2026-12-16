@@ -58,6 +58,7 @@ test('Agent 配置、独立试跑、发布、流式对话与中止', async ({ pa
   await page.goto('/#agents')
   await expect(page).toHaveTitle(/Agent 配置/)
   await expect(page.locator('vite-error-overlay')).toHaveCount(0)
+  await page.locator('.agent-grid .pick').filter({hasText:'经营分析'}).click()
   await page.locator('.nodebar button').nth(2).click()
   await page.getByLabel('重大变动阈值').fill('4200')
   await page.getByLabel('联合试运行').check()

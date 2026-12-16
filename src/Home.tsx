@@ -1,3 +1,4 @@
+import {workflows,type Finding} from './discovery'
 import { label as company } from './domain'
 import { useState } from 'react'
 import {
@@ -113,12 +114,13 @@ export default function Home() {
       .sort((a, b) => priority(s, a) - priority(s, b) || days(s, a) - days(s, b)),
     topics = s.board.topics.filter((t) => !t.result),
     risk = delay(s)
-  const findings=s.discovery?.runs[0]?.findings.filter(f=>!s.discovery?.muted.includes(f.org))??[]
-  const related=(org:string)=>findings.some(f=>f.org===org&&f.title==='净利润下调')?s.cases.find(c=>c.org===org&&c.status!=='closed'&&c.type==='风险'):undefined
-  const discoveryFor=(key:string)=>findings.find(f=>(related(f.org)?.id??'auto-'+f.org)===key)
+  const findings=s.discovery?workflows(s.discovery).flatMap(w=>w.error?[]:w.runs[0]?.findings.filter(f=>!w.muted.includes(f.org))??[]):[]
+  const related=(f:Finding)=>f.title==='净利润下调'?s.cases.find(c=>c.org===f.org&&c.status!=='closed'&&c.type==='风险'):undefined
+  const findingKey=(f:Finding)=>related(f)?.id??'auto-'+f.org+'-'+f.title
+  const discoveryFor=(key:string)=>findings.find(f=>findingKey(f)===key)
   const items = [
-    ...findings.filter(f=>!related(f.org)).map(f=>({
-      key:'auto-'+f.org,category:'经营洞察',title:company(f.org)+f.title,state:'待核实',owner:'林岚',desc:f.basis,impact:fmt(f.impact)+' 亿',page:10,icon:FileSearch,action:'查看经营数据',urgent:true,at:s.date
+    ...findings.filter(f=>!related(f)&&discoveryFor(findingKey(f))===f).map(f=>({
+      key:findingKey(f),category:'经营洞察',title:company(f.org)+f.title,state:'待核实',owner:'林岚',desc:f.basis,impact:fmt(f.impact)+' 亿',page:10,icon:FileSearch,action:'查看经营数据',urgent:true,at:s.date
     })),
     ...s.cases
       .filter((c) => c.status !== 'closed')
@@ -312,7 +314,7 @@ export default function Home() {
                 </div>
               </div>
               <div className="brief">
-                <div className="bar"><h3>经营简报</h3>{finding&&<button className="link discovery-trace" onClick={()=>go(9,'discovery-'+finding.run)}>查看探索过程</button>}</div>
+                <div className="bar"><h3>经营简报</h3>{findings.filter(f=>findingKey(f)===item.key).map(f=><button key={f.run} className="link discovery-trace" onClick={()=>go(9,'discovery-'+f.run)}>查看探索过程{findings.filter(x=>findingKey(x)===item.key).length>1?' · '+workflows(s.discovery!).find(w=>w.runs[0]?.id===f.run)?.name:''}</button>)}</div>
                 <p>{finding?.basis??item.desc}</p>
                 {finding&&!c&&<p>{finding.next}</p>}
               </div>

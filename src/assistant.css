@@ -569,3 +569,19 @@ dialog:has(.guide) header {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.agent-grid > .discovery-pane {
+  grid-column: 2 / -1;
+  min-width: 0;
+  container: discovery / inline-size;
+}
+@container discovery (max-width: 840px) {
+  .discovery-pane .workflow-row { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .discovery-pane .run-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@container business (max-width: 680px) {
+  .agent-grid > .discovery-pane { grid-column: 1 / -1; }
+}
+@media (max-width: 720px) {
+  .agent-grid > .discovery-pane { grid-column: 1 / -1; }
+}

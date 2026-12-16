@@ -1,3 +1,4 @@
+import {Worker} from 'node:worker_threads'
 import { Readable } from 'node:stream'
 import { defaults } from '../src/agents'
 import { analyze, evaluating, readPublished, questionSchema, settingsSchema, stream } from './agents'
@@ -11,7 +12,7 @@ import { resolve } from 'node:path'
 import { z } from 'zod'
 import { actors, type State } from '../src/domain'
 import { seed } from './investigate'
-import { initial, operateDiscovery, planSchema,runPlan } from './discovery'
+import { initial, dispatch, previewWorkflow,type Job } from './discovery'
 import { preview, project } from './service'
 const api = Fastify({ bodyLimit: 64000 })
 mkdirSync('runtime', { recursive: true })
@@ -98,7 +99,7 @@ api.all('/api/:route', async (req, reply) => {
     }
     if(cmd==='discovery.preview'){
       if(!editor)throw Error('当前身份无配置权限')
-      const run=runPlan(state,planSchema.parse(data.plan),settings().config,'草稿试运行',state.discovery!.version,typeof data.stop==='string'?data.stop:undefined)
+      const run=previewWorkflow(state,data,settings().config)
       return run
     }
     if (cmd === 'preview' && role === 'plan') return { results: preview(state, data.rules) }
@@ -110,7 +111,9 @@ api.all('/api/:route', async (req, reply) => {
       updated = JSON.parse(String(prior!.snapshot))
       updated.board ??= initialBoard()
       initial(updated,settings().config)
-    } else updated = operateDiscovery(state, role, cmd, data,settings().config)
+    } else updated = await dispatch(state, role, cmd, data,settings().config,runWorker)
+    if (db.prepare('SELECT MAX(rev) AS rev FROM actions').get()?.rev !== rev)
+      return reply.code(409).send({error:'版本已更新，请刷新后核对'})
     updated.rev = rev + 1
     save.run(updated.rev, key, role, cmd, JSON.stringify(updated))
     return project(updated, role)
@@ -127,3 +130,12 @@ api.all('/api/:route', async (req, reply) => {
 })
 await api.register(files, { root: resolve('dist') })
 console.log(await api.listen({ host: '127.0.0.1', port: Number(process.env.PORT || 5173) }))
+
+function runWorker(job:Job){
+ return new Promise<import('../src/discovery').Run>((resolve,reject)=>{
+ const worker=new Worker(new URL('./discovery-worker.mjs',import.meta.url),{workerData:job})
+ worker.once('message',resolve)
+ worker.once('error',reject)
+ worker.once('exit',()=>reject(Error('工作线程已退出')))
+ })
+}

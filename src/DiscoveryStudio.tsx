@@ -1,10 +1,10 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react'
 import {ReactFlow,Controls,Background,Handle,Position,MarkerType,type NodeProps,type Node,type ReactFlowInstance} from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import {ArrowLeft,Play,Plus,Settings2,History,Sparkles,X,Database,GitBranch,Calculator,Bot,ShieldCheck,Send,Eye,Timer,Workflow,FlaskConical,Network,Copy,Trash2,Check} from 'lucide-react'
+import {Play,Plus,Settings2,History,Sparkles,X,Database,GitBranch,Calculator,Bot,ShieldCheck,Send,Eye,Timer,Workflow,FlaskConical,Network,Copy,Trash2,Check} from 'lucide-react'
 import {useApp,Tabs,Tag} from './ui'
 import {label,fmt,metrics,keys} from './domain'
-import {kinds,generate,subjects,methods,formulas,abilities,newStep,type Kind,type Run,type Step,type Plan,type Ability} from './discovery'
+import {workflows,sources,configureTool,type Workflow as WorkflowState,kinds,generate,subjects,methods,formulas,abilities,newStep,type Kind,type Run,type Step,type Plan,type Ability} from './discovery'
 import './discovery.css'
 
 const icons={trigger:Timer,read:Database,explore:Sparkles,metric:Calculator,compute:Workflow,model:FlaskConical,condition:GitBranch,merge:Network,insight:Bot,action:Bot,quality:ShieldCheck,push:Send,watch:Eye}
@@ -34,14 +34,52 @@ const toggle=<T,>(a:T[],v:T)=>a.includes(v)?a.filter(x=>x!==v):[...a,v]
 const options=<T extends string>(values:Record<T,string>)=>Object.entries<string>(values).map(([k,v])=><option key={k} value={k}>{v}</option>)
 export default function DiscoveryStudio({runId}:{runId:string}){
  const {s,go,act,busy,toast}=useApp()
- const d=s.discovery!
- const [tab,T]=useState(runId?3:0),[plan,P]=useState(d.plan),[prompt,Q]=useState(''),[panel,D]=useState(''),[selected,S]=useState(''),[preview,R]=useState<Run>(),[current,C]=useState(runId),[search,F]=useState('')
+ const library=workflows(s.discovery!)
+ const [active,A]=useState(()=>library.find(w=>w.runs.some(r=>r.id===runId))?.id??library[0].id)
+ const d=library.find(w=>w.id===active)??library[0]
+ const drafts=useRef(new Map<string,Plan>())
+ const [name,N]=useState(''),[goal,G]=useState(''),[running,B]=useState(false)
+ const enabled=library.filter(w=>!w.paused)
+
+ const [tab,T]=useState(runId?3:4),[plan,P]=useState(d.plan),[prompt,Q]=useState(''),[panel,D]=useState(''),[selected,S]=useState(''),[preview,R]=useState<Run>(),[current,C]=useState(runId),[search,F]=useState('')
  const flow=useRef<ReactFlowInstance<CanvasNode>|null>(null)
  const dirty=JSON.stringify(plan)!==JSON.stringify(d.plan)
  const picked=plan.steps.find(x=>x.id===selected)
  const run=d.runs.find(r=>r.id===current)??d.runs[0]
  const close=()=>D('')
  const fit=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>flow.current?.fitView({padding:.12,duration:220})))
+ function openWorkflow(w:WorkflowState,target=0){
+ if(dirty)drafts.current.set(d.id,plan)
+ else drafts.current.delete(d.id)
+ A(w.id);P(drafts.current.get(w.id)??w.plan);T(target);Q('');R(undefined);C('');S('');close()
+ }
+ async function saveWorkflow(){
+ try{
+ const payload=panel==='rename'?{workflow:d.id,name}:{name,plan:panel==='copy'?plan:generate(goal.trim())}
+ const result=await act(panel==='rename'?'discovery.rename':'discovery.create',payload)
+ if(!result?.discovery)return
+ if(panel==='rename'){close();return}
+ openWorkflow(result.discovery.others.at(-1)!)
+ toast('已保存，确认输入权限后可在工作流库启用')
+ }catch(e){toast((e as Error).message)}
+ }
+ async function runAll(){
+ B(true)
+ try{
+ const result=await act('discovery.runAll',{})
+ if(!result?.discovery)return
+ const finished=workflows(result.discovery).filter(w=>!w.paused)
+ const failed=finished.filter(w=>w.error).length
+ if(!dirty)P(prev=>prev===plan?finished.find(w=>w.id===d.id)?.plan??plan:prev)
+ C('');toast('运行完成 · '+(finished.length-failed)+' 条成功 · '+failed+' 条失败')
+ }finally{B(false)}
+ }
+ function tool(mode:Plan['toolMode'],method:Plan['method']){
+ try{
+ const next=configureTool(plan,mode,method)
+ update(next)
+ }catch(e){toast((e as Error).message)}
+ }
  function update(change:Partial<Plan>){P(old=>({...old,...change}));R(undefined)}
  function edit(n:Step,change:Partial<Step>){update({steps:plan.steps.map(x=>x.id===n.id?{...x,...change}:x)})}
  function remove(ids:string[]){
@@ -53,13 +91,17 @@ export default function DiscoveryStudio({runId}:{runId:string}){
  update({steps:[...plan.steps,step]});S(step.id);close();fit()
  }
  async function test(stop?:string){
- const r=await act('discovery.preview',{plan,stop}) as unknown as Run|null
+ const r=await act('discovery.preview',{workflow:d.id,plan,stop}) as unknown as Run|null
  if(r){R(r);D('result')}
  }
  async function commit(mode:'run'|'publish'|'pause'){
- const result=await act('discovery.'+mode,mode==='publish'?{plan}:{})
+ const result=await act('discovery.'+mode,{workflow:d.id,...(mode==='publish'?{plan}:{})})
  if(!result?.discovery)return
- if(mode==='publish'){P(result.discovery.plan);R(undefined);toast('工作流已发布并运行')}
+ if(mode==='publish'||!dirty){
+ const saved=workflows(result.discovery).find(w=>w.id===d.id)!.plan
+ P(prev=>prev===plan?saved:prev)
+ }
+ if(mode==='publish'){R(undefined);toast('工作流已发布并运行')}
  if(mode!=='pause'){T(3);C('');close()}
  }
  function subtitle(n:Step){
@@ -82,7 +124,7 @@ export default function DiscoveryStudio({runId}:{runId:string}){
  <small>{trial?'只读预览，不写入首页和指标库。':'已记录运行结果。'} {r.findings.length} 项发现 · {r.watch.length} 家观察 · {r.withdrawn.length} 项撤回</small>
  {r.findings.map(f=><div className="soft stack tight" key={f.org}>
  <b>{label(f.org)} · {f.title}　{fmt(f.impact)} 亿</b><p>{f.basis}</p><p>{f.next}</p>
- {!trial&&r.id===d.runs[0]?.id&&<div className="actions"><button onClick={()=>go(7)}>今日经营</button><button disabled={busy||d.muted.includes(f.org)} onClick={async()=>{if(await act('discovery.ignore',{org:f.org}))C('')}}>忽略该公司至下次发布</button></div>}
+ {!trial&&r.id===d.runs[0]?.id&&<div className="actions"><button onClick={()=>go(7)}>今日经营</button><button disabled={busy||d.muted.includes(f.org)} onClick={async()=>{if(await act('discovery.ignore',{workflow:d.id,org:f.org}))C('')}}>忽略该公司至下次发布</button></div>}
  </div>)}
  {r.withdrawn.length>0&&<p>已撤回　{r.withdrawn.join('、')}</p>}
  {r.watch.length>0&&<p>持续观察　{r.watch.join('、')}</p>}
@@ -91,20 +133,40 @@ export default function DiscoveryStudio({runId}:{runId:string}){
  {x.input&&<p>指令　{x.input}</p>}<p style={{whiteSpace:'pre-wrap'}}>{x.output}</p></details>)}
  </div>
  }
+ const scope=<>  <h3>授权公司</h3><div className="actions">{subjects.map(o=><label key={o} className="check"><input type="checkbox" checked={plan.allowed.includes(o)} onChange={()=>{const allowed=toggle(plan.allowed,o);update({allowed,orgs:allowed})}}/>{label(o)}</label>)}</div>
+ <h3>本次探索范围</h3><div className="actions">{plan.allowed.map(o=><label key={o} className="check"><input type="checkbox" checked={plan.orgs.includes(o)} onChange={()=>update({orgs:toggle(plan.orgs,o)})}/>{label(o)}</label>)}</div>
+ </>
  return <section className="sheet discovery-studio">
- <div className="bar wrap pad"><div className="actions"><button className="plain" onClick={()=>go(9)}><ArrowLeft/>协作组</button><h2>自动探索 Agent</h2><Tag>{d.paused?'已暂停':'已启用'} · V{d.version}</Tag>{dirty&&<Tag tone="warn">未发布</Tag>}</div>
+ <div className="bar wrap pad"><div className="actions"><h2>自动探索 Agent</h2><button className="workflow-name" onClick={()=>{N(d.name);D('rename')}} title="重命名工作流">{d.name}</button><Tag>{d.paused?'已暂停':'已启用'} · V{d.version}</Tag>{dirty&&<Tag tone="warn">未发布</Tag>}</div>
  <div className="actions"><button title="版本历史" aria-label="版本历史" onClick={()=>D('history')}><History/></button><button onClick={()=>D('settings')}><Settings2/>设置</button>
  <button disabled={busy} onClick={()=>test()}><Play/>试运行</button>
  <button className="primary" disabled={busy||!dirty} onClick={()=>commit('publish')}>发布并运行</button></div></div>
- <div className="bar wrap pad studio-tabs"><Tabs items={['工作流','指标库','工具库','运行记录']} i={tab} set={T}/>
+ <div className="bar wrap pad studio-tabs"><Tabs items={['工作流库','工作流','指标库','工具库','运行记录','输入数据权限']} i={tab===4?0:tab===5?5:tab+1} set={i=>T(i===0?4:i===5?5:i-1)}/>
  <small>模拟规划 · 本地计算 · {schedule[plan.schedule]}</small></div>
- {tab===0?<><form className="goal-input" onSubmit={e=>{e.preventDefault();if(!prompt.trim())return;let next;try{next=generate(prompt.trim(),plan)}catch(e){toast((e as Error).message);return}update(next);Q('');fit();toast('已按识别到的目标词生成草稿，请检查范围、节点和权限')}}>
+ {tab===4?<div className="pad stack workflow-library">
+ <div className="bar wrap"><div><h3>{library.length} 条工作流 · {enabled.length} 条启用</h3><small>并行运行所有已启用的已发布版本，包含手动触发的工作流。</small></div>
+ <div className="actions"><button disabled={busy} onClick={()=>{N('');G('');D('create')}}><Plus/>新建工作流</button>
+ <button className="primary" disabled={busy||!enabled.length} onClick={runAll}><Play/>{running?'并行运行中…':'全部并行运行'}</button></div></div>
+ {library.map(w=><div key={w.id} className={'workflow-row'+(d.id===w.id?' chosen':'')}>
+ <div className="stack tight"><div className="actions"><b>{w.name}</b><Tag>{w.paused?'已暂停':running?'运行中':'已启用'} · V{w.version}</Tag>{(w===d?dirty:drafts.current.has(w.id))&&<Tag tone="warn">未发布</Tag>}</div>
+ <span>{w.plan.goal}</span><small>{w.plan.orgs.map(label).join('、')}　·　{schedule[w.plan.schedule]}　·　{w.plan.toolMode==='agent'?'Agent 设定':'手动配置'}</small></div>
+ <div className="stack tight">{w.error?<strong role="alert">{w.error}</strong>:w.runs.length?<><b>{w.runs[0].findings.length} 项发现 · {w.runs[0].watch.length} 家观察</b><small>{new Date(w.runs[0].date).toLocaleString('zh-CN')} · {w.runs[0].reason}</small></>:<small>尚未运行</small>}</div>
+ <div className="actions"><button disabled={busy} onClick={()=>act('discovery.pause',{workflow:w.id})}>{w.paused?'启用':'暂停'}</button>
+ <button disabled={busy} onClick={()=>openWorkflow(w,3)}>记录</button><button disabled={busy} onClick={()=>openWorkflow(w)}>编辑</button>
+ <button disabled={busy} title="复制工作流" aria-label={'复制'+w.name} onClick={()=>{openWorkflow(w,4);N(w.name.slice(0,35)+' 副本');D('copy')}}><Copy/></button></div></div>)}
+ </div>:tab===5?<div className="pad stack input-permissions">
+ <h3>{d.name} · 输入数据权限</h3><small>仅作用于当前工作流。试运行使用草稿权限，发布后自动任务使用新权限。Agent 无法自行增加授权。</small>
+ {scope}
+ <h3>允许读取的数据源</h3>
+ <div className="source-list">{sources.map((x,i)=><label key={x} className="check"><input type="checkbox" checked={plan.inputs.includes(x)} onChange={()=>update({inputs:toggle(plan.inputs,x)})}/><span>{x}<small>{['版本比较与质量检查必需','模型训练与剩余利润测算','预算缺口分析','经营分析核查凭据','行动协调查询待办','控费延期测算'][i]}</small></span></label>)}</div>
+ <small>自主选择指标需要月度实际数与年度预算。协作 Agent 只能使用双方均已授权的数据源。</small>
+ </div>:tab===0?<><form className="goal-input" onSubmit={e=>{e.preventDefault();if(!prompt.trim())return;let next;try{next=generate(prompt.trim(),plan)}catch(e){toast((e as Error).message);return}update(next);Q('');fit();toast('已按识别到的目标词生成草稿，请检查范围、节点和权限')}}>
  <Sparkles size={18}/><input aria-label="探索目标" maxLength={600} placeholder="描述目标或修改流程，例如「改用孤立森林，只在影响超过 0.5 亿元时推送」" value={prompt} onChange={e=>Q(e.target.value)}/>
  <button disabled={!prompt.trim()}>生成工作流</button></form>
  <div className="flow-wrap">
  <div className="flow-top"><button className="primary" onClick={()=>{F('');D('add')}}><Plus/>添加节点</button>
  <button disabled={!dirty} onClick={()=>{P(d.plan);R(undefined);fit()}}>还原已发布</button></div>
- <ReactFlow<CanvasNode> nodes={nodes} edges={edges} nodeTypes={types} fitView fitViewOptions={{padding:.16}} minZoom={.25} maxZoom={2}
+ <ReactFlow<CanvasNode> key={d.id} nodes={nodes} edges={edges} nodeTypes={types} fitView fitViewOptions={{padding:.16}} minZoom={.25} maxZoom={2}
  onInit={instance=>{flow.current=instance}}
  onNodesChange={changes=>{const moved=changes.filter(x=>x.type==='position'&&x.position)
  if(moved.length)P(prev=>({...prev,steps:prev.steps.map(n=>{const m=moved.find(x=>x.type==='position'&&x.id===n.id);return m?.type==='position'?{...n,...m.position}:n})}))}}
@@ -118,9 +180,27 @@ export default function DiscoveryStudio({runId}:{runId:string}){
  </>:tab===3?<div className="run-grid pad"><div className="stack tight">
  <button disabled={busy||d.paused} onClick={()=>commit('run')}>运行已发布版本</button>
  {d.runs.map(r=><button key={r.id} className={r===run?'on':''} onClick={()=>C(r.id)}>V{r.version} · {r.reason} · {r.findings.length} 项</button>)}</div>
- {run?detail(run):<p>暂无运行记录</p>}</div>:<div className="scroll"><table><thead><tr><th>{tab===1?'指标':'工具'}名称</th><th>计算口径</th><th>最新结果</th><th>运行次数</th><th>状态</th><th>操作</th></tr></thead>
- <tbody>{d.assets.filter(a=>a.tool===(tab===2)).map(a=><tr key={a.id}><td>{a.name}</td><td>{a.detail}</td><td>{a.value}</td><td>{a.uses}</td><td>{a.status}</td><td><button disabled={busy} onClick={()=>act('discovery.asset',{id:a.id})}>{a.status==='停用'?'恢复':'停用'}</button></td></tr>)}</tbody></table>
+ {run?detail(run):<p>暂无运行记录</p>}</div>:<div className="scroll">
+ {tab===2&&<div className="pad stack tool-config">
+ <div className="bar wrap"><h3>{d.name} · 探索工具</h3><div className="actions">
+ <button className={plan.toolMode==='manual'?'primary':''} onClick={()=>update({toolMode:'manual'})}>手动配置</button>
+ <button className={plan.toolMode==='agent'?'primary':''} onClick={()=>{
+ const method=/孤立森林|isolation/i.test(plan.goal)?'isolation':/回归|训练模型|机器学习|预测模型/.test(plan.goal)?'regression':'threshold'
+ tool('agent',method!=='threshold'&&plan.inputs.includes('月度实际数')&&plan.permissions.includes('model')?method:'threshold')
+ }}>Agent 设定</button></div></div>
+ {plan.toolMode==='manual'?<div className="actions">
+ <label>计算工具<select value={plan.method} onChange={e=>tool('manual',e.target.value as Plan['method'])}>{options(methods)}</select></label>
+ {parameter('explore')}
+ <button onClick={()=>tool('manual',plan.method)}>应用到画布</button></div>:<small>模拟 Agent 根据探索目标选择计算或训练节点。当前为 {methods[plan.method]} · {formulas[plan.formula]}。点击「Agent 设定」重新选择。</small>}
+ <small>配置随工作流发布。下方按公司列出已运行的工具，可分别停用或恢复。</small></div>}
+ <table><thead><tr><th>{tab===1?'指标':'工具'}名称</th><th>计算口径</th><th>最新结果</th><th>运行次数</th><th>状态</th><th>操作</th></tr></thead>
+ <tbody>{d.assets.filter(a=>a.tool===(tab===2)).map(a=><tr key={a.id}><td>{a.name}</td><td>{a.detail}</td><td>{a.value}</td><td>{a.uses}</td><td>{a.status}</td><td><button disabled={busy} onClick={()=>act('discovery.asset',{workflow:d.id,id:a.id})}>{a.status==='停用'?'恢复':'停用'}</button></td></tr>)}</tbody></table>
  <p className="pad">发布工作流后按公司自动维护。探索资产独立于正式报表，停用从下次运行生效。</p></div>}
+ {['create','copy','rename'].includes(panel)&&<Drawer title={panel==='rename'?'重命名工作流':panel==='copy'?'复制工作流':'新建工作流'} close={close}>
+ <label>工作流名称<input maxLength={40} value={name} onChange={e=>N(e.target.value)}/></label>
+ {panel==='create'&&<label>探索目标<textarea maxLength={600} placeholder="例如，每天检查寿险预算缺口" value={goal} onChange={e=>G(e.target.value)}/></label>}
+ {panel!=='rename'&&<small>保存为暂停状态，确认输入数据权限后再启用。{panel==='copy'?'复制当前草稿，不复制运行记录。':'初始授权为全部演示公司与数据源。'}</small>}
+ <button className="primary" disabled={busy||!name.trim()||(panel==='create'&&!goal.trim())} onClick={saveWorkflow}>保存工作流</button></Drawer>}
  {panel==='add'&&<Drawer title="添加节点" close={close}><input placeholder="搜索节点" value={search} onChange={e=>F(e.target.value)}/>
  {(Object.keys(kinds) as Kind[]).filter(k=>kinds[k].includes(search)).map(k=>{const Icon=icons[k];return <button key={k} disabled={k==='trigger'&&plan.steps.some(n=>n.kind===k)} onClick={()=>add(k)}><Icon/>{kinds[k]}</button>})}</Drawer>}
  {panel==='node'&&picked&&<Drawer title={kinds[picked.kind]} close={close}>
@@ -136,8 +216,7 @@ export default function DiscoveryStudio({runId}:{runId:string}){
  {panel==='edge'&&<Drawer title="编辑连线" close={close}><button onClick={()=>{update({edges:plan.edges.filter((_,i)=>'edge'+i!==selected)});close()}}>删除连线</button></Drawer>}
  {panel==='settings'&&<Drawer title="探索设置" close={close}>
  <div className="bar"><b>已发布版本 V{d.version}</b><button disabled={busy} onClick={()=>commit('pause')}>{d.paused?'恢复探索':'暂停探索'}</button></div>
- <h3>授权公司</h3><div className="actions">{subjects.map(o=><label key={o} className="check"><input type="checkbox" checked={plan.allowed.includes(o)} onChange={()=>{const allowed=toggle(plan.allowed,o);update({allowed,orgs:allowed})}}/>{label(o)}</label>)}</div>
- <h3>本次探索范围</h3><div className="actions">{plan.allowed.map(o=><label key={o} className="check"><input type="checkbox" checked={plan.orgs.includes(o)} onChange={()=>update({orgs:toggle(plan.orgs,o)})}/>{label(o)}</label>)}</div>
+ {scope}<button onClick={()=>{close();T(5)}}>输入数据权限 · {plan.inputs.length} 项</button>
  <h3>允许的能力</h3>{(Object.keys(abilities) as Ability[]).map(k=><label key={k} className="check"><input type="checkbox" checked={plan.permissions.includes(k)} onChange={()=>{const permissions=toggle(plan.permissions,k);update({permissions,steps:plan.steps.map(n=>n.kind===k?{...n,disabled:!permissions.includes(k)}:n)})}}/>{abilities[k]}</label>)}
  {parameter('trigger')}{parameter('condition')}
  <label className="check"><input type="checkbox" checked={plan.auto} onChange={()=>update({auto:!plan.auto})}/>多条发现时自动将门槛提高至平均影响额</label>

@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {seed} from '../server/investigate'
 import {project} from '../server/service'
-import {initial,operateDiscovery,order,runPlan,fit,planSchema} from '../server/discovery'
+import {dispatch,evaluateJob,initial,operateDiscovery,order,runPlan,fit,planSchema} from '../server/discovery'
 import {defaults} from '../src/agents'
 import {generate,starter} from '../src/discovery'
 import {row} from '../src/domain'
@@ -69,4 +69,46 @@ test('发布配置在模拟轮次更新后保留，停用 Agent 不产生虚假�
  assert.equal(updated.discovery?.runs[0].reason,'经营数据更新')
  assert.equal(updated.discovery?.runs[0].findings.length,0)
  assert.equal(updated.discovery?.plan.goal,starter.goal)
+})
+
+test('工作流同批并发，更新时排除手动流程，失败不覆盖其他结果',async()=>{
+ const cfg=defaults(),s=initial(seed(),cfg)
+ const command=(cmd:string,args={})=>operateDiscovery(s,'plan','discovery.'+cmd,args,cfg)
+ for(const name of ['寿险收入','手动预算']){
+ command('create',{name,plan:generate(name)})
+ command('pause',{workflow:s.discovery!.others.at(-1)!.id})
+ }
+ const [second,manual]=s.discovery!.others
+ const updated=await dispatch(s,'plan','load',{preset:1,pre:false},cfg,async job=>evaluateJob(job))
+ assert.equal(updated.discovery!.others[0].runs.length,1)
+ assert.equal(updated.discovery!.others[1].runs.length,0)
+ let started=0
+ await dispatch(s,'plan','discovery.runAll',{},cfg,async job=>{
+ started++
+ await Promise.resolve()
+ assert.equal(started,3)
+ if(job.workflow===second.id)throw Error('模拟异常')
+ return evaluateJob(job)
+ })
+ assert.equal(second.error,'模拟异常')
+ assert.equal(manual.runs[0].reason,'并行运行')
+ assert.equal(s.discovery!.runs[0].reason,'并行运行')
+ assert.notEqual(s.discovery!.runs[0].id,manual.runs[0].id)
+ assert.throws(()=>command('run',{workflow:'missing'}))
+ assert.throws(()=>operateDiscovery(s,'B','discovery.runAll',{},cfg))
+})
+test('输入权限约束计算、模型、协作工具和发布',()=>{
+ const cfg=defaults(),s=initial(seed(),cfg)
+ const p=generate('寿险预算')
+ p.inputs=['预测版本','任务台账']
+ assert.throws(()=>runPlan(s,p,cfg,'预览',1),/年度预算/)
+ assert.throws(()=>operateDiscovery(s,'plan','discovery.publish',{plan:p},cfg),/年度预算/)
+ const model=generate('寿险回归模型利润',p)
+ assert.throws(()=>runPlan(s,model,cfg,'预览',1),/月度实际数/)
+ const limited=generate('寿险利润',p)
+ const run=runPlan(s,limited,cfg,'预览',1)
+ assert.ok(run.steps.some(x=>x.name.includes('经营分析')&&!x.output.includes('关联凭据')))
+ assert.ok(run.steps.every(x=>!x.output.includes('控费若推迟')))
+ limited.inputs=['预测版本']
+ assert.throws(()=>order(limited),/任务台账/)
 })

@@ -22,3 +22,13 @@
 .run-grid summary,.discovery-drawer summary{cursor:pointer}
 .discovery-studio td{white-space:normal;min-width:90px}
 @media(max-width:760px){.run-grid{grid-template-columns:minmax(0,1fr)}.goal-input{margin-inline:8px}.discovery-studio .tabs button{padding:5px 7px}.flow-wrap{height:480px}}
+.workflow-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:24px;align-items:center;padding:16px;border:1px solid #dae2eb;border-radius:8px;overflow-wrap:anywhere}
+.workflow-row.chosen{border-color:#afc8ed;background:#f7faff}
+.discovery-studio .workflow-name{max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.source-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.source-list label{padding:14px;border:1px solid #dae2eb;border-radius:6px}
+.source-list small{display:block;margin-top:5px}
+.tool-config{background:#f7faff}
+.tool-config label{display:grid;gap:6px}
+.tool-config .actions{align-items:end}
+@media(max-width:1000px){.workflow-row{grid-template-columns:minmax(0,1fr);gap:12px}}

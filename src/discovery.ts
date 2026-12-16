@@ -13,13 +13,18 @@ export const abilities={metric:'创建和维护探索指标',model:'训练模型
 export type Ability=keyof typeof abilities
 export type Step={id:string;kind:Kind;x:number;y:number;instruction:string;disabled?:boolean}
 export type Wire={source:string;target:string;branch?:string}
-export type Plan={goal:string;allowed:string[];orgs:string[];denominator:Key;permissions:Ability[];steps:Step[];edges:Wire[];formula:Formula;method:Method;metric:Key;threshold:number;schedule:'manual'|'update'|'daily';auto:boolean}
+export const sources=['预测版本','月度实际数','年度预算','调查记录','任务台账','措施方案'] as const
+export type Source=typeof sources[number]
+export type Plan={inputs:Source[];toolMode:'manual'|'agent';goal:string;allowed:string[];orgs:string[];denominator:Key;permissions:Ability[];steps:Step[];edges:Wire[];formula:Formula;method:Method;metric:Key;threshold:number;schedule:'manual'|'update'|'daily';auto:boolean}
 export type Asset={id:string;name:string;detail:string;status:'观察中'|'持续监测'|'停用';uses:number;version:number;tool:boolean;value:string}
 export type Finding={metric:Key;org:string;title:string;basis:string;impact:number;next:string;run:string}
 export type Run={id:string;date:string;version:number;reason:string;steps:{id:string;name:string;input:string;output:string;skip:boolean}[];findings:Finding[];watch:string[];assets:Asset[];withdrawn:string[]}
-export type Discovery={plan:Plan;history:Plan[];version:number;paused:boolean;runs:Run[];assets:Asset[];lastDay:string;muted:string[];suggestion?:number}
+export type Workflow={id:string;name:string;error?:string;plan:Plan;history:Plan[];version:number;paused:boolean;runs:Run[];assets:Asset[];lastDay:string;muted:string[];suggestion?:number}
+// The original workflow stays at the root for existing saved demos.
+export type Discovery=Workflow & {others:Workflow[]}
+export const workflows=(d:Discovery)=>[d,...(d.others??[])]
 export const subjects=['A','B','C']
-export const starter:Plan={goal:'持续探索各子公司的利润下调风险，分析原因并协调跟进，验证后推送首页',permissions:Object.keys(abilities) as Ability[],allowed:subjects,orgs:subjects,denominator:'r',formula:'margin',method:'threshold',metric:'p',threshold:3000,schedule:'update',auto:false,steps:[],edges:[]}
+export const starter:Plan={inputs:[...sources],toolMode:"agent",goal:'持续探索各子公司的利润下调风险，分析原因并协调跟进，验证后推送首页',permissions:Object.keys(abilities) as Ability[],allowed:subjects,orgs:subjects,denominator:'r',formula:'margin',method:'threshold',metric:'p',threshold:3000,schedule:'update',auto:false,steps:[],edges:[]}
 export const instructions:Partial<Record<Kind,string>>={insight:'分析{公司}的{指标}变化，核对业务证据',action:'核查{公司}谁在跟进，列出受阻和临期的任务',quality:'检查财务勾稽和分析依据',explore:'按公司比较最新两版预测，识别不利变化'}
 export function newStep(kind:Kind,x:number,y:number):Step{return {id:crypto.randomUUID(),kind,x,y,instruction:instructions[kind]??''}}
 export function generate(goal:string,base=starter):Plan{
@@ -48,6 +53,9 @@ export function generate(goal:string,base=starter):Plan{
  const a=keys.find(k=>pair[0].includes(metrics[k])),b=keys.find(k=>pair[1].includes(metrics[k]))
  if(a&&b&&a!==b){q.metric=a;q.denominator=b;q.formula='custom'}
  }
+ if(base.toolMode==='manual'){
+ q.method=base.method;q.formula=base.formula;q.metric=base.metric;q.denominator=base.denominator
+ }
  const can=(x:Ability)=>q.permissions.includes(x)
  // Follow-up instructions edit the existing graph, preserving manual positions and branches.
  const edit=base.steps.length&&/增加|改为|改成|换成|改用|加入|改到|只在|只有|调整|移除|取消/.test(goal)
@@ -55,6 +63,7 @@ export function generate(goal:string,base=starter):Plan{
  q.goal=(base.goal+' · '+goal).slice(-600)
  q.steps=structuredClone(base.steps);q.edges=structuredClone(base.edges)
  for(const k of ['model','action','insight','quality','push'] as const){
+ if(k==='model'&&base.toolMode==='manual')continue
  if(!({model:/回归|孤立森林|isolation|模型/i,action:/协调/,insight:/经营分析/,quality:/评估|验证/,push:/推送/})[k].test(goal))continue
  const found=q.steps.find(x=>x.kind===k)
  if(found){found.disabled=/移除|取消/.test(goal);continue}
@@ -88,4 +97,28 @@ export function generate(goal:string,base=starter):Plan{
  else add('watch',[quality],0,2)
  return q
 }
-export function fresh():Discovery{return {plan:generate(starter.goal),history:[],version:1,paused:false,runs:[],assets:[],lastDay:'',muted:[]}}
+export function fresh():Discovery{return {id:"main",name:"利润下调风险",others:[],plan:generate(starter.goal),history:[],version:1,paused:false,runs:[],assets:[],lastDay:'',muted:[]}}
+
+// Keep the wiring and position when switching between calculation and training.
+export function configureTool(plan:Plan,mode:Plan['toolMode'],method:Method):Plan{
+ const kind=method==='threshold'?'compute':'model'
+ if(!plan.permissions.includes(kind))throw Error('请先在设置中授权「'+abilities[kind]+'」')
+ const next=structuredClone(plan)
+ next.method=method
+ next.toolMode=mode
+ const tools=next.steps.filter(n=>n.kind==='compute'||n.kind==='model')
+ if(!tools.length){
+ const gate=next.steps.find(x=>x.kind==='condition')
+ if(!gate)throw Error('请先添加条件分支节点')
+ const step=newStep(kind,gate.x+222,gate.y)
+ for(const e of next.edges)if(e.target===gate.id)e.target=step.id
+ next.edges.push({source:step.id,target:gate.id})
+ next.steps.push(step)
+ }else{
+ const target=tools.find(n=>n.kind===kind)??tools[0]
+ target.kind=kind
+ target.disabled=false
+ for(const n of tools)if(n.kind!==kind)n.disabled=true
+ }
+ return next
+}

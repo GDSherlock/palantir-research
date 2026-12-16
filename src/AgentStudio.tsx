@@ -1,5 +1,6 @@
+import {workflows} from './discovery'
 import { requestDemo } from './demo-api'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import {
   Bot,
   Network,
@@ -54,11 +55,13 @@ const nodes = [
   ['Reasoning', '判断规则'],
   ['Output', '输出'],
 ]
-import {lazy,Suspense} from 'react'
 const DiscoveryStudio=lazy(()=>import('./DiscoveryStudio'))
 export default function Agents({ selected }: { selected?: string }) {
   const { s, c, showChat, toast, go } = useApp()
-  const id = agents.find((x) => x === selected) ?? 'insight'
+  const selectedAgent = agents.find((x) => x === selected)
+  const exploring = !selectedAgent
+  const runId = selected?.startsWith('discovery-') ? selected.slice('discovery-'.length) : ''
+  const id = selectedAgent ?? 'insight'
   const [saved, setSaved] = useState<Published>(),
     [draft, setDraft] = useState(defaults),
     [node, N] = useState(0),
@@ -100,7 +103,7 @@ export default function Agents({ selected }: { selected?: string }) {
     J(false)
     N(0)
     R([])
-  }, [id])
+  }, [selectedAgent])
   function update(patch: Partial<Config>) {
     setDraft({ ...draft, [id]: { ...cfg, ...patch } })
     R([])
@@ -147,18 +150,19 @@ export default function Agents({ selected }: { selected?: string }) {
         {error && <button onClick={load}>重试</button>}
       </div>
     )
-  if(selected?.startsWith('discovery'))return <Suspense fallback={<p>正在加载编排画布…</p>}><DiscoveryStudio runId={selected.slice(10)} /></Suspense>
   return (
     <>
       <div className="bar wrap">
         <div className="actions">
           <Network size={18} />
           <b>经营协作组</b>
+          {exploring ? <small>模拟探索 · 按工作流独立发布</small> : <>
           <Tag>已发布 V{saved.version}</Tag>
           {changed && <Tag tone="warn">有未发布更改</Tag>}
           <small>本机共享 · 只读工具 · 模拟运行</small>
+          </>}
         </div>
-        <div className="actions">
+        {!exploring && <div className="actions">
           <button
             disabled={busy || !changed}
             onClick={() => {
@@ -173,14 +177,14 @@ export default function Agents({ selected }: { selected?: string }) {
             <Save />
             发布配置
           </button>
-        </div>
+        </div>}
       </div>
-      {error && (
+      {!exploring && error && (
         <div className="warning" role="alert">
           {error} <button onClick={load}>重新载入</button>
         </div>
       )}
-      {!valid && <div className="warning">每个启用的 Agent 都需要至少一个工具。请检查阈值范围与数据源。</div>}
+      {!exploring && !valid && <div className="warning">每个启用的 Agent 都需要至少一个工具。请检查阈值范围与数据源。</div>}
       <div className="agent-grid">
         <div className="sheet">
           <div className="cap">
@@ -191,14 +195,15 @@ export default function Agents({ selected }: { selected?: string }) {
             <h3>经营助手 · 问题分流</h3>
             <p>按问题调用对应 Agent。三个业务 Agent 输出后，由质量评估 Agent 核对回答。</p>
           </div>
-          <button className="pick" onClick={()=>go(9,'discovery')}>
-           <span className="bar"><b>✦　自动探索 Agent</b><Tag>{s.discovery?.paused?'暂停':'启用'}</Tag></span>
-           <small>编排工作流、指标与计算工具</small>
+          <button className={'pick ' + (exploring ? 'chosen' : '')} aria-pressed={exploring} onClick={()=>go(9,'discovery')}>
+           <span className="bar"><b>✦　自动探索 Agent</b><Tag>{s.discovery&&workflows(s.discovery).filter(w=>!w.paused).length+' 条启用'}</Tag></span>
+           <small>工作流库、工具库与输入数据权限</small>
           </button>
           {agents.map((x, i) => (
             <button
               key={x}
-              className={'pick ' + (id === x ? 'chosen' : '')}
+              className={'pick ' + (selectedAgent === x ? 'chosen' : '')}
+              aria-pressed={selectedAgent === x}
               onClick={() => {
                 go(9, x)
               }}
@@ -216,6 +221,13 @@ export default function Agents({ selected }: { selected?: string }) {
             <small>输出交给用户复核。催办、派发与审批始终需要人工操作。</small>
           </div>
         </div>
+        {/* Keep workflow drafts when switching between agents. */}
+        <div className="discovery-pane" hidden={!exploring}>
+          <Suspense fallback={<p>正在加载编排画布…</p>}>
+            <DiscoveryStudio key={runId} runId={runId} />
+          </Suspense>
+        </div>
+        {!exploring && <>
         <div className="sheet">
           <div className="cap">
             <Bot />
@@ -420,6 +432,7 @@ export default function Agents({ selected }: { selected?: string }) {
             ))}
           </div>
         </div>
+        </>}
       </div>
       {id === 'evaluation' && <CompareAnswers key={org} org={org} settings={draft} valid={valid} />}
     </>

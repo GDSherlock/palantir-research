@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { analyze, evaluating, questionSchema, settingsSchema, stream } from '../server/agents'
 import { seed } from '../server/investigate'
-import { initial, operateDiscovery, planSchema,runPlan } from '../server/discovery'
+import { initial, dispatch, previewWorkflow,type Job } from '../server/discovery'
 import { preview, project } from '../server/service'
 import { defaults, type Settings } from './agents'
 import { actors, type State } from './domain'
@@ -41,7 +41,7 @@ const command = z.object({
 export async function request(path: string, options?: RequestInit) {
   demo ??= { role: 'ceo', state: seed(), settings: { version: 1, config: defaults() } }
   const { state, role, settings } = demo
-  if(!state.discovery){initial(state,settings.config);save(demo)}
+  if(!state.discovery?.others){initial(state,settings.config);save(demo)}
   const editor = role === 'ceo' || role === 'plan'
   if (path === '/api/state') return Response.json(project(state, role))
   if (path === '/api/agents' && options?.method !== 'POST')
@@ -86,7 +86,7 @@ export async function request(path: string, options?: RequestInit) {
     }
     if(cmd==='discovery.preview'){
       if(!editor)throw Error('当前身份无配置权限')
-      const run=runPlan(state,planSchema.parse(data.plan),settings.config,'草稿试运行',state.discovery!.version,typeof data.stop==='string'?data.stop:undefined)
+      const run=previewWorkflow(state,data,settings.config)
       return Response.json(run)
     }
     if (cmd === 'preview' && role === 'plan') return Response.json({ results: preview(state, data.rules) })
@@ -95,7 +95,8 @@ export async function request(path: string, options?: RequestInit) {
     const updated =
       cmd === 'restore' && state.board.backup !== undefined && demo.original
         ? structuredClone(demo.original)
-        : operateDiscovery(structuredClone(state), role, cmd, data,settings.config)
+        : await dispatch(structuredClone(state), role, cmd, data,settings.config,runWorker)
+    if(demo.state.rev!==rev)return failure(409,'版本已更新，请刷新后核对')
     updated.rev = rev + 1
     const original = updated.board.backup === undefined ? undefined : (demo.original ?? state)
     save({ ...demo, state: updated, original, lastKey: key })
@@ -110,4 +111,13 @@ export async function request(path: string, options?: RequestInit) {
           : '操作失败',
     )
   }
+}
+
+function runWorker(job:Job){
+ return new Promise<import('./discovery').Run>((resolve,reject)=>{
+ const worker=new Worker(new URL('./discovery-worker.ts',import.meta.url),{type:'module'})
+ worker.onmessage=e=>{worker.terminate();resolve(e.data)}
+ worker.onerror=e=>{worker.terminate();reject(Error(e.message||'工作线程运行失败'))}
+ worker.postMessage(job)
+ })
 }
